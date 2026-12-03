@@ -112,7 +112,22 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
     const base = await this.getBridgeBase(cmd.robotId);
     if (!base) return { ok: false, error: 'bridge_unavailable' };
-    return this.postToBridge(base, '/commands/estop', { active: cmd.active });
+    const result = await this.postToBridge(base, '/commands/estop', { active: cmd.active });
+    if (cmd.active || !result.ok) return result;
+    // Terra verrouille l'ESTOP : relâcher ne suffit pas, il faut un ACKNOWLEDGE.
+    // Le clic RELEASE est un geste opérateur explicite → il acquitte. Le Mode
+    // Manager le refuse si une autre cause persiste (bouton physique, ERROR).
+    const ack = await this.postToBridge(base, '/commands/acknowledge', {});
+    if (!ack.ok) this.logger.warn(`[estop] acknowledge non transmis (${cmd.robotId}): ${ack.error}`);
+    return { ...result, acknowledge: ack };
+  }
+
+  @SubscribeMessage('robot:acknowledge')
+  async handleAcknowledge(@MessageBody() cmd: { robotId: string }, @ConnectedSocket() client: Socket) {
+    if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
+    const base = await this.getBridgeBase(cmd.robotId);
+    if (!base) return { ok: false, error: 'bridge_unavailable' };
+    return this.postToBridge(base, '/commands/acknowledge', {});
   }
 
   @SubscribeMessage('robot:mode_request')

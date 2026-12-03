@@ -35,9 +35,11 @@ export function JoystickWidget({ robotId, mode }: Props) {
   const velRef      = useRef({ linear: 0, angular: 0 });
   const keysRef     = useRef<Set<string>>(new Set());
 
-  // Derive from actual robot mode — local state can't track cross-session ESTOP
+  // Derive from actual robot mode — local state can't track cross-session ESTOP.
+  // Le mode réel prime : si le robot reste en ESTOP verrouillé (acquittement
+  // refusé, bouton physique enfoncé), RELEASE reste affiché pour réessayer.
   const actualEstopActive = mode === RobotMode.ESTOP || mode === RobotMode.EMERGENCY_STOP;
-  const estopActive = localEstop ?? actualEstopActive;
+  const estopActive = actualEstopActive || localEstop === true;
 
   const isOperator = user?.role === Role.OPERATOR || user?.role === Role.ADMIN;
   const missionBlocking = missionPhase === 'RUNNING' || missionPhase === 'STANDBY';

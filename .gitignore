@@ -12,3 +12,9 @@ __pycache__/
 .venv/
 CLAUDE.md
 utile
+
+# Bases SQLite locales (dev / onboard) — jamais versionnées : contiennent comptes et hash
+*.sqlite
+*.sqlite-journal
+*.sqlite-wal
+*.sqlite-shm

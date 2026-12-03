@@ -1,8 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from '@nestjs/common';
 import { ApiTags, ApiBearerAuth } from '@nestjs/swagger';
-import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
+import { IsEmail, IsEnum, IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { UsersService } from './users.service';
 import { Roles } from '../common/decorators/roles.decorator';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { UserEntity } from './user.entity';
 import { Role } from '@terra-os/types';
 
 class CreateUserDto {
@@ -17,11 +19,35 @@ class UpdateUserDto {
   @IsEnum(Role) @IsOptional() role?: Role;
 }
 
+// bcrypt ignore au-delà de 72 octets : on refuse plutôt que tronquer en silence.
+class ChangeOwnPasswordDto {
+  @IsString() currentPassword: string;
+  @IsString() @MinLength(8) @MaxLength(72) newPassword: string;
+}
+
+class ResetPasswordDto {
+  @IsString() @MinLength(8) @MaxLength(72) newPassword: string;
+}
+
 @ApiTags('users')
 @ApiBearerAuth()
 @Controller('users')
 export class UsersController {
   constructor(private usersService: UsersService) {}
+
+  // Déclarée avant les routes ':id' pour que 'me' ne soit pas lu comme un id.
+  @Patch('me/password')
+  @HttpCode(204)
+  async changeOwnPassword(@CurrentUser() user: UserEntity, @Body() dto: ChangeOwnPasswordDto) {
+    await this.usersService.changeOwnPassword(user.id, dto.currentPassword, dto.newPassword);
+  }
+
+  @Patch(':id/password')
+  @Roles(Role.ADMIN)
+  @HttpCode(204)
+  async resetPassword(@Param('id') id: string, @Body() dto: ResetPasswordDto) {
+    await this.usersService.resetPassword(id, dto.newPassword);
+  }
 
   @Get()
   @Roles(Role.ADMIN)

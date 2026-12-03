@@ -1,8 +1,87 @@
 import { useState } from 'react';
+import axios from 'axios';
 import { useAuth } from '@/hooks/useAuth';
-import { useCreateRobot, useRobots, useUpdateRobot, useDeleteRobot } from '@/hooks/useApi';
+import {
+  useChangeOwnPassword, useCreateRobot, useRobots, useUpdateRobot, useDeleteRobot,
+} from '@/hooks/useApi';
 import { Role } from '@terra-os/types';
 import type { Robot } from '@terra-os/types';
+
+const INPUT_CLASS =
+  'w-full bg-gray-800 border border-gray-700 rounded-md px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-brand-500';
+
+function apiErrorMessage(err: unknown, fallback: string): string {
+  if (axios.isAxiosError(err)) {
+    const message = (err.response?.data as { message?: string | string[] } | undefined)?.message;
+    if (Array.isArray(message)) return message.join(' · ');
+    if (message) return message;
+  }
+  return fallback;
+}
+
+function ChangePasswordForm() {
+  const changePassword = useChangeOwnPassword();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword,     setNewPassword]     = useState('');
+  const [confirmation,    setConfirmation]    = useState('');
+
+  const mismatch = confirmation.length > 0 && newPassword !== confirmation;
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirmation) return;
+    changePassword.mutate(
+      { currentPassword, newPassword },
+      {
+        onSuccess: () => {
+          setCurrentPassword(''); setNewPassword(''); setConfirmation('');
+        },
+      },
+    );
+  };
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-3 pt-3 border-t border-gray-800">
+      <h3 className="text-xs font-medium text-gray-400 uppercase tracking-wider">Changer le mot de passe</h3>
+
+      {changePassword.error && (
+        <p className="text-sm text-red-400 bg-red-900/20 border border-red-800 rounded p-2">
+          {apiErrorMessage(changePassword.error, 'Échec du changement de mot de passe')}
+        </p>
+      )}
+      {changePassword.isSuccess && (
+        <p className="text-sm text-green-400 bg-green-900/20 border border-green-800 rounded p-2">
+          Mot de passe modifié
+        </p>
+      )}
+
+      <div>
+        <label className="block text-sm text-gray-400 mb-1">Mot de passe actuel</label>
+        <input type="password" autoComplete="current-password" required
+          value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)}
+          className={INPUT_CLASS} />
+      </div>
+      <div>
+        <label className="block text-sm text-gray-400 mb-1">Nouveau mot de passe</label>
+        <input type="password" autoComplete="new-password" required minLength={8} maxLength={72}
+          value={newPassword} onChange={(e) => setNewPassword(e.target.value)}
+          className={INPUT_CLASS} />
+        <p className="text-xs text-gray-600 mt-1">8 à 72 caractères</p>
+      </div>
+      <div>
+        <label className="block text-sm text-gray-400 mb-1">Confirmation</label>
+        <input type="password" autoComplete="new-password" required
+          value={confirmation} onChange={(e) => setConfirmation(e.target.value)}
+          className={INPUT_CLASS} />
+        {mismatch && <p className="text-xs text-red-400 mt-1">Les deux mots de passe ne correspondent pas</p>}
+      </div>
+
+      <button type="submit" disabled={changePassword.isPending || mismatch} className="btn-primary w-full">
+        {changePassword.isPending ? 'Modification…' : 'Modifier le mot de passe'}
+      </button>
+    </form>
+  );
+}
 
 function RobotRegistrationForm({ onSuccess }: { onSuccess: () => void }) {
   const createRobot = useCreateRobot();
@@ -211,6 +290,7 @@ export function SettingsPage() {
             <span className="text-gray-200 font-mono text-xs">{user?.role ?? '—'}</span>
           </div>
         </div>
+        <ChangePasswordForm />
       </section>
 
       {/* Robot registry */}

@@ -1,6 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
-import type { Robot, Mission, Path, MissionReport, CreateMissionDto, CreateRobotDto } from '@terra-os/types';
+import type { Robot, Mission, Path, MissionReport, CreateMissionDto, CreateRobotDto, RobotTokenResponse } from '@terra-os/types';
 
 export function useRobots() {
   return useQuery({
@@ -201,6 +201,23 @@ export function useUpdateRobot() {
   return useMutation({
     mutationFn: ({ id, ...dto }: { id: string; name?: string; type?: string; bridgeUrl?: string; description?: string }) =>
       api.patch<Robot>(`/api/v1/robots/${id}`, dto).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['robots'] }),
+  });
+}
+
+export function useRotateRobotToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) =>
+      api.post<RobotTokenResponse>(`/api/v1/robots/${id}/token`).then((r) => r.data),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['robots'] }),
+  });
+}
+
+export function useRevokeRobotToken() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => api.delete(`/api/v1/robots/${id}/token`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['robots'] }),
   });
 }

@@ -90,6 +90,9 @@ class BaseSim:
         self._inject_until = 0.0
 
         self.api_url = os.environ.get("TERRA_API_URL", "http://localhost:4000")
+        # Token robot → API : SIM_ROBOT_TOKEN (démo) ou ROBOT_TOKEN dédié.
+        token = os.environ.get("ROBOT_TOKEN") or os.environ.get("SIM_ROBOT_TOKEN") or ""
+        self.api_headers = {"X-Robot-Token": token} if token else {}
 
     # ── Motion hooks (subclasses override) ─────────────────────────────────────
 
@@ -262,7 +265,7 @@ class BaseSim:
     def _push(self, path: str, payload: dict):
         url = f"{self.api_url}/api/v1/robots/{self.robot_id}{path}"
         try:
-            with httpx.Client(timeout=2.0) as c:
+            with httpx.Client(timeout=2.0, headers=self.api_headers) as c:
                 c.post(url, json=payload)
         except Exception as exc:  # noqa: BLE001 — best-effort push
             log.warning("push %s → %s failed: %s", path, url, exc)

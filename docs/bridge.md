@@ -128,6 +128,33 @@ Namespace : `faucon/{MQTT_ROBOT_ID}/`
 
 ---
 
+## Authentification bridge → terra-api (token robot)
+
+Chaque POST du bridge vers terra-api (télémétrie, statut des agents, rapports,
+orchestration) porte l'en-tête `X-Robot-Token`. Sans token valide, l'API répond
+`401` et le robot apparaît hors ligne.
+
+**Enregistrer un robot :**
+
+1. TerraOS → **Paramètres → Robots** → *Générer un token* (rôle ADMIN).
+   Le token (`trt_…`) n'est affiché **qu'une fois** : l'API n'en garde que le hash SHA-256.
+2. Sur le robot, dans l'environnement du bridge : `ROBOT_TOKEN=trt_…` (avec `ROBOT_ID`
+   = id du robot dans TerraOS). Le token est lié à ce robot : il ne permet pas
+   d'écrire pour un autre.
+3. *Régénérer* remplace le token (l'ancien cesse immédiatement de fonctionner) ;
+   *Révoquer* le supprime.
+
+**Côté API :**
+
+| Variable | Valeurs | Effet |
+|---|---|---|
+| `ROBOT_AUTH` | `required` (défaut) | Token obligatoire sur toutes les routes robot |
+| | `optional` | **Transition** : un robot *sans* token configuré est accepté (avertissement dans les logs) ; un robot *avec* token doit l'envoyer. Toute autre valeur = `required`. |
+| `SIM_ROBOT_TOKEN` | secret partagé | Démo uniquement : accepté **seulement** si `DEMO_MODE=true` et **seulement** pour les robots simulés. Obligatoire et fort sur un VPS public (`deploy/demo-vps`). |
+
+Les simulateurs et le scenario player lisent `SIM_ROBOT_TOKEN` ; `launch_demo.sh`
+le reprend de `apps/api/.env` s'il n'est pas exporté.
+
 ## Endpoints HTTP bridge (depuis terra-api)
 
 Base : `http://robot-ip:8100`

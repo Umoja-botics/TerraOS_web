@@ -1,7 +1,7 @@
 import { Body, Controller, Param, Post } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { TelemetryGateway } from './telemetry.gateway';
-import { Public } from '../common/decorators/public.decorator';
+import { RobotAuth } from '../robots/auth/robot-auth.decorator';
 import { MissionsService } from '../missions/missions.service';
 import { RobotsService } from '../robots/robots.service';
 import { RobotStatus } from '@terra-os/types';
@@ -24,7 +24,7 @@ export class TelemetryController {
     private robotsService: RobotsService,
   ) {}
 
-  @Public()
+  @RobotAuth()
   @Post('status')
   @ApiOperation({ summary: 'Bridge pushes robot status' })
   pushStatus(@Param('id') robotId: string, @Body() body: Omit<RobotStatusEvent, 'robotId'>) {
@@ -34,7 +34,7 @@ export class TelemetryController {
     return { ok: true };
   }
 
-  @Public()
+  @RobotAuth()
   @Post()
   @ApiOperation({ summary: 'Bridge pushes telemetry data' })
   pushTelemetry(@Param('id') robotId: string, @Body() body: Omit<RobotTelemetryEvent, 'robotId'>) {
@@ -42,7 +42,7 @@ export class TelemetryController {
     return { ok: true };
   }
 
-  @Public()
+  @RobotAuth()
   @Post('health')
   @ApiOperation({ summary: 'Bridge pushes system health' })
   pushHealth(@Param('id') robotId: string, @Body() body: Omit<SystemHealthEvent, 'robotId'>) {
@@ -50,7 +50,7 @@ export class TelemetryController {
     return { ok: true };
   }
 
-  @Public()
+  @RobotAuth()
   @Post('event')
   @ApiOperation({ summary: 'Bridge pushes robot event' })
   pushEvent(@Param('id') robotId: string, @Body() body: Omit<RobotEventPayload, 'robotId'>) {
@@ -58,7 +58,7 @@ export class TelemetryController {
     return { ok: true };
   }
 
-  @Public()
+  @RobotAuth()
   @Post('mission')
   @ApiOperation({ summary: 'Bridge pushes mission update' })
   async pushMission(@Param('id') robotId: string, @Body() body: Record<string, unknown>) {
@@ -85,7 +85,7 @@ export class TelemetryController {
 export class AgentsController {
   constructor(private gateway: TelemetryGateway) {}
 
-  @Public()
+  @RobotAuth()
   @Post(':agentId/status')
   @ApiOperation({ summary: 'Bridge pushes agent mission status' })
   pushAgentStatus(
@@ -121,7 +121,7 @@ import { Controller as Ctrl } from '@nestjs/common';
 export class OrchestrationController {
   constructor(private gateway: TelemetryGateway) {}
 
-  @Public()
+  @RobotAuth()
   @Post('status')
   @ApiOperation({ summary: 'Bridge pushes multi-agent orchestration status' })
   pushStatus(@Body() body: OrchestrationStatus) {

@@ -1,7 +1,7 @@
 # VPS overlay for docker-compose.demo.yml — fronts the stack with Caddy (auto-TLS).
 #
 # Run from the repo root:
-#   export DEMO_DOMAIN=demo.example.com JWT_SECRET=... DEMO_ADMIN_PASSWORD=...
+#   export DEMO_DOMAIN=demo.example.com JWT_SECRET=... DEMO_ADMIN_PASSWORD=... SIM_ROBOT_TOKEN=$(openssl rand -hex 32)
 #   docker compose -f docker-compose.demo.yml -f deploy/demo-vps/compose.caddy.yml up -d --build
 #
 # Caddy → web (nginx) → api. The web container is no longer published directly.
@@ -21,6 +21,8 @@ services:
       DEMO_VIEWER_PASSWORD: ${DEMO_VIEWER_PASSWORD:-demo-viewer}
       DEMO_OPERATOR_PASSWORD: ${DEMO_OPERATOR_PASSWORD:-demo-operator}
       DEMO_ADMIN_PASSWORD: ${DEMO_ADMIN_PASSWORD:?set a strong DEMO_ADMIN_PASSWORD}
+      # Le défaut de docker-compose.demo.yml est public : interdit sur un VPS exposé.
+      SIM_ROBOT_TOKEN: ${SIM_ROBOT_TOKEN:?set a strong SIM_ROBOT_TOKEN (openssl rand -hex 32)}
 
   sim-ugv:
     restart: unless-stopped

@@ -47,7 +47,7 @@ import httpx
 import yaml
 import paho.mqtt.client as mqtt
 
-from config import API_URL, ROBOT_ID, MQTT_HOST, MQTT_PORT, MQTT_ROBOT_ID
+from config import API_URL, ROBOT_ID, MQTT_HOST, MQTT_PORT, MQTT_ROBOT_ID, api_headers
 
 log = logging.getLogger("terra_mqtt")
 
@@ -77,7 +77,7 @@ class MqttTransport:
     """MQTT gateway — télémétrie robot → API, commandes API → robot."""
 
     def __init__(self) -> None:
-        self._http     = httpx.Client(base_url=API_URL, timeout=2.0)
+        self._http     = httpx.Client(base_url=API_URL, timeout=2.0, headers=api_headers())
         self._lock     = threading.Lock()
         self._robot_id = ROBOT_ID
         self._mqtt_id  = MQTT_ROBOT_ID

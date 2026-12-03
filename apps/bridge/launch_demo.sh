@@ -18,6 +18,15 @@ export SIM_UGV_URL=http://localhost:8200
 export SIM_CART_URL=http://localhost:8201
 export SIM_DRONE_URL=http://localhost:8202
 
+# Token simulateurs → API : doit être identique à SIM_ROBOT_TOKEN de apps/api/.env.
+if [ -z "${SIM_ROBOT_TOKEN:-}" ] && [ -f ../api/.env ]; then
+  SIM_ROBOT_TOKEN="$(sed -n 's/^SIM_ROBOT_TOKEN=//p' ../api/.env | tail -n1)"
+fi
+export SIM_ROBOT_TOKEN="${SIM_ROBOT_TOKEN:-}"
+if [ -z "$SIM_ROBOT_TOKEN" ]; then
+  echo "⚠ SIM_ROBOT_TOKEN vide : ajoute SIM_ROBOT_TOKEN=... dans apps/api/.env (sinon l'API refusera la télémétrie des simulateurs)" >&2
+fi
+
 # Activate a venv if present (else use system python)
 [ -f .venv/bin/activate ] && source .venv/bin/activate
 

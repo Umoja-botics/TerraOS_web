@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { IsBoolean, IsOptional } from 'class-validator';
 import { DemoService } from './demo.service';
 import { Roles } from '../common/decorators/roles.decorator';
-import { Public } from '../common/decorators/public.decorator';
+import { RobotAuth } from '../robots/auth/robot-auth.decorator';
 import { Role } from '@terra-os/types';
 
 class EstopDto {
@@ -44,7 +44,8 @@ export class DemoController {
     return { ok: true, failureId };
   }
 
-  @Public()
+  // Appelé par le scenario player avec SIM_ROBOT_TOKEN (DEMO_MODE uniquement).
+  @RobotAuth()
   @Post('scenario/complete')
   @ApiOperation({ summary: 'Player callback: scenario finished — close missions, make reports' })
   scenarioComplete() {

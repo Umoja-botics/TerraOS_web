@@ -1,8 +1,8 @@
 /**
  * Ingestion de la télémétrie robot, indépendante du transport.
  *
- * Appelée par les routes HTTP (bridges legacy, simulateurs) et par
- * MqttTelemetryService (lien MQTT natif) : un seul chemin de traitement.
+ * Appelée par MqttTelemetryService (lien MQTT) : diffusion WebSocket et
+ * mise à jour de la base.
  */
 import { Injectable } from '@nestjs/common';
 import { RobotStatus } from '@terra-os/types';

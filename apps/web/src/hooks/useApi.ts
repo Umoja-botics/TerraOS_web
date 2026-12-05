@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import { useAuthStore } from '@/store/authStore';
-import type { Robot, Mission, Path, MissionReport, CreateMissionDto, CreateRobotDto, RobotTokenResponse, AuthResponse, UpdateRobotDto } from '@terra-os/types';
+import type { Robot, Mission, Path, MissionReport, CreateMissionDto, CreateRobotDto, AuthResponse, UpdateRobotDto } from '@terra-os/types';
 
 export function useRobots() {
   return useQuery({
@@ -226,46 +226,11 @@ export function useUpdateRobot() {
   });
 }
 
-export function useRotateRobotToken() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) =>
-      api.post<RobotTokenResponse>(`/api/v1/robots/${id}/token`).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['robots'] }),
-  });
-}
-
-export function useRevokeRobotToken() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api.delete(`/api/v1/robots/${id}/token`),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['robots'] }),
-  });
-}
-
 export function useDeleteRobot() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (id: string) => api.delete(`/api/v1/robots/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['robots'] }),
-  });
-}
-
-export function useLoadMission() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (dto: import('@terra-os/types').MissionLoadDto) =>
-      api.post<import('@terra-os/types').Mission>('/api/v1/missions/load', dto).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['missions'] }),
-  });
-}
-
-export function useMissionControl() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: ({ id, command }: { id: string; command: string }) =>
-      api.post(`/api/v1/missions/${id}/control`, { command }).then((r) => r.data),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['missions'] }),
   });
 }
 

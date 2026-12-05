@@ -301,7 +301,7 @@ export function DashboardPage() {
               <HealthWidget health={health} />
 
               <div className="col-span-2">
-                <CameraWidget bridgeUrl={selectedRobot.bridgeUrl ?? null} simulated={selectedRobot.isSimulated} />
+                <CameraWidget simulated={selectedRobot.isSimulated} />
               </div>
 
             </div>

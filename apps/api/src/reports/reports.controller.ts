@@ -1,7 +1,6 @@
-import { Body, Controller, Delete, Get, HttpCode, HttpStatus, Param, Post, Query } from '@nestjs/common';
-import { ApiTags, ApiBearerAuth, ApiQuery, ApiOperation } from '@nestjs/swagger';
+import { Controller, Delete, Get, HttpCode, HttpStatus, Param, Query } from '@nestjs/common';
+import { ApiTags, ApiBearerAuth, ApiQuery } from '@nestjs/swagger';
 import { ReportsService } from './reports.service';
-import { RobotAuth } from '../robots/auth/robot-auth.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { Role } from '@terra-os/types';
 
@@ -31,16 +30,3 @@ export class ReportsController {
   }
 }
 
-// Separate controller for bridge ingest — token robot (X-Robot-Token), pas de JWT
-@ApiTags('telemetry')
-@Controller('robots/:robotId/reports')
-export class RobotReportsController {
-  constructor(private reportsService: ReportsService) {}
-
-  @RobotAuth()
-  @Post()
-  @ApiOperation({ summary: 'Bridge posts mission report when mission ends' })
-  ingestReport(@Param('robotId') _robotId: string, @Body() body: Record<string, unknown>) {
-    return this.reportsService.ingest(body);
-  }
-}

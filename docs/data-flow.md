@@ -1,5 +1,7 @@
 # TerraOS — Flux de données
 
+> **Mise à jour :** le bridge HTTP `terra-bridge` (routes `/robots/:id/telemetry*`, `bridgeUrl`, `X-Robot-Token`) a été retiré. Le lien robot ⇄ API passe uniquement par MQTT (`terra/{fleet}/…`), voir [robot-link.md](robot-link.md). Les diagrammes qui mentionnent le bridge décrivent l'ancien chemin.
+
 ## Flux principal : Télémétrie robot → Opérateur
 
 ```mermaid

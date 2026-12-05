@@ -1,12 +1,13 @@
-# TerraOS — REAL stack (server side: api + web + postgres).
+# TerraOS — minimal REAL stack (server side: api + web + postgres, no broker).
 #
-#   docker compose up -d --build
-#   → web on http://localhost:8080   ·   api on http://<host>:4000
+#   MQTT_URL=mqtt://host.docker.internal:1883 docker compose up -d --build
+#   → web on http://localhost:8080
 #
-# No simulators, no DEMO_MODE: real robots connect via their own terra-bridge
-# (run onboard, apps/bridge/Dockerfile — ROS2). Register each robot in the API
-# with bridgeUrl = http://<robot-ip>:8100. The api port is published so the
-# bridges can push telemetry to http://<host>:4000.
+# No simulators, no DEMO_MODE. Robots talk to the API only over MQTT
+# (docs/robot-link.md): point MQTT_URL at a broker shared with the robots,
+# then set « Flotte MQTT » on each robot in Settings → Robots.
+# For a complete deployment (broker, accounts, ACL, TLS, tunnel) use
+# deploy/vps/ instead.
 #
 # Same api/web images as docker-compose.demo.yml — the demo only adds
 # DEMO_MODE=true + the 3 sim services + the scenario player.
@@ -33,8 +34,8 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    # Permet au conteneur api d'atteindre les services sur l'hôte
-    # (ex: terra-bridge sur port 8100 lancé par Faucon en network_mode: host).
+    # Permet au conteneur api d'atteindre un broker MQTT lancé sur l'hôte
+    # (ex: MQTT_URL=mqtt://host.docker.internal:1883).
     extra_hosts:
       - "host.docker.internal:host-gateway"
     environment:
@@ -51,11 +52,10 @@ services:
       # Explicitly off → no simulated robots, no demo accounts (overrides any
       # stray .env the image might carry).
       DEMO_MODE: "false"
-      # Token robot → API (X-Robot-Token). "optional" = transition : robots sans
-      # token encore acceptés. Repasser à "required" dès que tous ont un token.
-      ROBOT_AUTH: ${ROBOT_AUTH:-required}
-    ports:
-      - "4000:4000"          # real robot bridges push telemetry here
+      # Lien robots (docs/robot-link.md). Vide → aucun robot pilotable.
+      MQTT_URL: ${MQTT_URL:-}
+      MQTT_USERNAME: ${MQTT_USERNAME:-}
+      MQTT_PASSWORD: ${MQTT_PASSWORD:-}
 
   web:
     build:

@@ -31,7 +31,8 @@ TypeORM avec `synchronize: true` en dev (migration auto), migrations manuelles e
 | `name` | varchar | Nom affiché |
 | `type` | varchar | `UGV` / `BROUETTE` / `DRONE` |
 | `status` | varchar | `ONLINE` / `OFFLINE` / `ERROR` / `IDLE` / `RUNNING` |
-| `bridgeUrl` | text, nullable | `http://robot-ip:8100/` |
+| `mqttFleet` | varchar, nullable | Flotte MQTT `terra/{fleet}/…` (null = non pilotable) |
+| `mqttAgent` | varchar, nullable | Agent dans la flotte (`ugv`, `brouette`, `drone`) |
 | `description` | text, nullable | Note libre |
 | `config` | simple-json | Config optionnelle `{}` |
 
@@ -50,7 +51,6 @@ TypeORM avec `synchronize: true` en dev (migration auto), migrations manuelles e
 | `endedAt` | Date, nullable | — |
 | `pathId` | varchar, nullable | FK → paths.id |
 | `agentsJson` | text, nullable | `[{ agentId, pathId }]` sérialisé |
-| `orchestratorUrl` | text, nullable | URL override bridge |
 
 **Pattern clone-on-start** : le template reste `IDLE`. Chaque lancement crée un nouveau `run` avec `status=RUNNING`. L'opérateur peut relancer le même template autant de fois que nécessaire.
 
@@ -107,8 +107,8 @@ TypeORM avec `synchronize: true` en dev (migration auto), migrations manuelles e
 
 ## Robots enregistrés (dev)
 
-| id | name | type | bridgeUrl |
-|---|---|---|---|
-| `0c2cd9f4-816c-4669-b5a4-2f3a2e7093f6` | Terra UGV | UGV | `http://localhost:8100/` |
-| `94fd1da8-5949-43f8-b377-32b5a556e630` | brouette | BROUETTE | `http://localhost:8101/` |
-| `0890340d-f8dc-493e-86eb-6697243cdea1` | drone | DRONE | `http://localhost:8102/` |
+| id | name | type | mqttFleet | mqttAgent |
+|---|---|---|---|---|
+| `0c2cd9f4-816c-4669-b5a4-2f3a2e7093f6` | Terra UGV | UGV | `demo` | `ugv` |
+| `94fd1da8-5949-43f8-b377-32b5a556e630` | brouette | BROUETTE | `demo` | `brouette` |
+| `0890340d-f8dc-493e-86eb-6697243cdea1` | drone | DRONE | `demo` | `drone` |

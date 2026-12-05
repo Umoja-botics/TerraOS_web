@@ -2,7 +2,7 @@
  * Suivi d'une mission à partir de la télémétrie, pour produire son rapport
  * à la fin (COMPLETED / ABORTED / ERROR). Logique pure, une instance par flotte.
  *
- * Reprise de apps/bridge/mqtt_transport.py (_track_mission_report) :
+ * Reprise de l'ancien bridge HTTP (_track_mission_report) :
  *   - RUNNING depuis un état non actif  → début d'enregistrement
  *   - PAUSED / reprise                  → événements
  *   - COMPLETED|ABORTED|ERROR, ou IDLE après RUNNING/PAUSED (ABORTED perdu en

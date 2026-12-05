@@ -2,9 +2,9 @@
 
 ## Pourquoi
 
-Avant, l'API appelait un **bridge HTTP** par robot (`bridgeUrl`). Ce bridge republiait les commandes sur MQTT, et il relayait la télémétrie dans l'autre sens. Cela faisait un saut de plus, un conteneur de plus par agent, et une URL à exposer par robot.
+Avant, l'API appelait un **bridge HTTP** par robot (`bridgeUrl`). Ce bridge republiait les commandes sur MQTT, et il relayait la télémétrie dans l'autre sens. Cela faisait un saut de plus, un conteneur de plus par agent, et une URL à exposer par robot. Ce bridge et ses routes HTTP ont été retirés.
 
-Désormais, **l'API parle MQTT directement**. Le schéma de topics `terra/{fleet}/…` est le **contrat** entre le robot et le cloud. Intégrer un nouveau robot revient à respecter ce contrat ; aucun conteneur supplémentaire n'est nécessaire côté cloud.
+Désormais, **l'API parle MQTT directement**, et c'est le seul lien robot ⇄ cloud. L'authentification des robots est celle du broker (un compte par flotte, ACL). Le schéma de topics `terra/{fleet}/…` est le **contrat** entre le robot et le cloud. Intégrer un nouveau robot revient à respecter ce contrat ; aucun conteneur supplémentaire n'est nécessaire côté cloud.
 
 ```
 Robot (Faucon)                                          Cloud (TerraOS)
@@ -12,13 +12,12 @@ ROS2 ⇄ agv_bridge / mission_bridge ⇄ mosquitto ══MQTT══ mosquitto �
         (adapters, ROS ↔ MQTT)        local      bridge   VPS       (module robot-link)
 ```
 
-## Choix du transport, par robot
+## Robots pilotables
 
-| Robot | Transport |
+| Robot | Lien |
 |---|---|
-| **Flotte MQTT** renseignée (`mqttFleet`) | MQTT natif : commandes publiées, télémétrie souscrite par l'API |
-| sinon **Bridge URL** renseignée | Bridge HTTP legacy, inchangé (transition, simulateurs) |
-| ni l'un ni l'autre | Non pilotable (`bridge_unavailable`) |
+| **Flotte MQTT** renseignée (`mqttFleet`) | Commandes publiées, télémétrie souscrite par l'API |
+| sans flotte | Non pilotable (`bridge_unavailable`) |
 
 `mqttAgent` (`ugv` | `drone` | `brouette`) indique quel agent de la flotte ce robot représente. Le web le déduit automatiquement du type de robot.
 
@@ -87,9 +86,8 @@ Ils sont produits par l'API, à partir de `telemetry/mission/status`, de `teleme
 
 Exception : une flotte dont tous les robots sont simulés (démo) n'a pas de rapport automatique. C'est le scénario de démo qui les génère à la fin (`DemoService`).
 
-## Migrer un robot depuis le bridge HTTP
+## Relier un robot
 
-1. Faire pointer le mosquitto du robot vers le broker de l'API (pont mosquitto, voir le déploiement).
+1. Relier le broker du robot à celui de l'API (Faucon : service `terra-cloud-link`, voir son `docs/cloud_link.md` ; compte de flotte créé avec `deploy/vps/scripts/mqtt-user.sh`).
 2. Dans **Paramètres → Robots**, renseigner la **Flotte MQTT** du robot, c'est-à-dire son `MQTT_ROBOT_ID`.
 3. Vérifier dans le tableau de bord que le robot passe ONLINE et que la télémétrie arrive.
-4. Arrêter ensuite le bridge HTTP de ce robot ; la Bridge URL peut rester, elle est ignorée.

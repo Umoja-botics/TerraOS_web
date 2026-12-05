@@ -42,7 +42,7 @@ export class MqttClientService implements OnModuleInit, OnModuleDestroy {
   onModuleInit(): void {
     const url = this.config.get<string>('MQTT_URL')?.trim();
     if (!url) {
-      this.logger.log('MQTT_URL non défini : lien MQTT désactivé (robots en bridge HTTP uniquement)');
+      this.logger.log('MQTT_URL non défini : lien MQTT désactivé, aucun robot pilotable');
       return;
     }
     const caFile = this.config.get<string>('MQTT_CA_FILE')?.trim();

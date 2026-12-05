@@ -1,9 +1,8 @@
 import { RobotLinkService } from './robot-link.service';
 import type { RobotEntity } from '../robots/robot.entity';
-import * as http from './http-bridge.transport';
 
 function robot(partial: Partial<RobotEntity>): RobotEntity {
-  return { id: 'r1', mqttFleet: null, mqttAgent: null, bridgeUrl: null, ...partial } as RobotEntity;
+  return { id: 'r1', mqttFleet: null, mqttAgent: null, ...partial } as RobotEntity;
 }
 
 function makeLink(connected = true) {
@@ -19,26 +18,19 @@ function makeLink(connected = true) {
 describe('RobotLinkService — choix du transport', () => {
   afterEach(() => jest.restoreAllMocks());
 
-  it('mqttFleet défini → MQTT (prioritaire sur bridgeUrl)', async () => {
+  it('mqttFleet défini → commande publiée sur terra/{fleet}/…', async () => {
     const { link, mqtt } = makeLink();
-    const httpSpy = jest.spyOn(http, 'sendViaHttpBridge');
-    const res = await link.sendToRobot(robot({ mqttFleet: 'terra_1', bridgeUrl: 'http://x' }), { kind: 'estop', active: true });
+    const res = await link.sendToRobot(robot({ mqttFleet: 'terra_1' }), { kind: 'estop', active: true });
     expect(res.ok).toBe(true);
     expect(mqtt.publish).toHaveBeenCalledWith('terra_1', [{ suffix: 'commands/estop', payload: { active: true }, qos: 1 }]);
-    expect(httpSpy).not.toHaveBeenCalled();
   });
 
-  it('sans fleet → bridge HTTP legacy', async () => {
+  it('sans flotte MQTT → bridge_unavailable, rien publié', async () => {
     const { link, mqtt } = makeLink();
-    const httpSpy = jest.spyOn(http, 'sendViaHttpBridge').mockResolvedValue({ ok: true });
-    await link.sendToRobot(robot({ bridgeUrl: 'http://bridge:8100' }), { kind: 'acknowledge' });
-    expect(httpSpy).toHaveBeenCalledWith('http://bridge:8100', { kind: 'acknowledge' });
-    expect(mqtt.publish).not.toHaveBeenCalled();
-  });
-
-  it('ni fleet ni bridge → bridge_unavailable', async () => {
-    const { link } = makeLink();
     expect(await link.sendToRobot(robot({}), { kind: 'acknowledge' })).toEqual({ ok: false, error: 'bridge_unavailable' });
+    expect(mqtt.publish).not.toHaveBeenCalled();
+    expect(link.hasLink(robot({}))).toBe(false);
+    expect(link.hasLink(robot({ mqttFleet: 'f' }))).toBe(true);
   });
 
   it('broker déconnecté → erreur remontée (pas de mise en file)', async () => {

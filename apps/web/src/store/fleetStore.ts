@@ -13,6 +13,16 @@ import type { RobotLive } from '@/types/fleet';
 const EVENT_LOG_MAX = 100;
 const TELEMETRY_THROTTLE_MS = 100;
 
+/**
+ * Clé de limitation de cadence : robot + champs présents. Les robots publient
+ * chaque flux séparément (MQTT : gps, imu, odom, batterie, mode…) ; une clé par
+ * robot seul ferait perdre les flux arrivés dans les 100 ms du précédent.
+ */
+export function throttleKey(base: string, event: object, ignored: readonly string[]): string {
+  const fields = Object.keys(event).filter((k) => !ignored.includes(k)).sort();
+  return `${base}|${fields.join(',')}`;
+}
+
 function normalizeBattery(value: number | null): number | null {
   if (value === null || !Number.isFinite(value)) return value;
   const ratio = value > 1 ? value / 100 : value;
@@ -77,16 +87,17 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
 
   updateStatus: (event) => {
     const now = Date.now();
-    const last = get()._lastStatusTs[event.robotId] ?? 0;
+    const statusKey = throttleKey(event.robotId, event, ['robotId']);
+    const last = get()._lastStatusTs[statusKey] ?? 0;
     if (now - last < TELEMETRY_THROTTLE_MS) return;
     set((s) => {
       const prev = s.robots[event.robotId] ?? empty();
-      const normalizedEvent = {
-        ...event,
-        battery: normalizeBattery(event.battery),
-      };
+      // Statut partiel (ex. mode seul) : ne pas effacer la batterie connue.
+      const normalizedEvent = 'battery' in event && event.battery !== undefined
+        ? { ...event, battery: normalizeBattery(event.battery) }
+        : event;
       return {
-        _lastStatusTs: { ...s._lastStatusTs, [event.robotId]: now },
+        _lastStatusTs: { ...s._lastStatusTs, [statusKey]: now },
         robots: {
           ...s.robots,
           [event.robotId]: {
@@ -100,9 +111,10 @@ export const useFleetStore = create<FleetState>()((set, get) => ({
 
   updateTelemetry: (event) => {
     const now = Date.now();
-    const key = event.agentId && event.agentId !== 'ugv'
+    const robotKey = event.agentId && event.agentId !== 'ugv'
       ? `${event.robotId}:${event.agentId}`
       : event.robotId;
+    const key = throttleKey(robotKey, event, ['robotId', 'agentId']);
     const last = get()._lastTelemetryTs[key] ?? 0;
     if (now - last < TELEMETRY_THROTTLE_MS) return;
     set((s) => {

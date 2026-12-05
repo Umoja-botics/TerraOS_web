@@ -8,10 +8,13 @@
  *
  * Présence : tout message publié par l'agent d'un robot le marque connecté ; sans message
  * pendant MQTT_ROBOT_TIMEOUT_S (défaut 10 s) il passe OFFLINE.
+ *
+ * Flotte simulée (tous ses robots isSimulated) : pas de rapport de mission
+ * automatique, la démo génère les siens en fin de scénario (DemoService).
  */
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { RobotStatus, type SystemHealthEvent } from '@terra-os/types';
+import { RobotStatus, type RobotEventPayload, type SystemHealthEvent } from '@terra-os/types';
 import { RobotsService } from '../robots/robots.service';
 import type { RobotEntity } from '../robots/robot.entity';
 import { MissionsService } from '../missions/missions.service';
@@ -97,8 +100,9 @@ export class MqttTelemetryService implements OnModuleInit, OnModuleDestroy {
     }
 
     const fleet = this.fleetState(parsed.fleet);
+    const simulated = robots.every((r) => r.isSimulated);
     for (const route of routes) {
-      await this.applyFleetEffects(parsed.fleet, fleet, route);
+      await this.applyFleetEffects(parsed.fleet, fleet, route, simulated);
       for (const robot of robots.filter((r) => inScope(r, route.scope))) {
         await this.applyToRobot(robot, fleet, route, parsed.suffix);
       }
@@ -106,7 +110,9 @@ export class MqttTelemetryService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Effets uniques par message, indépendants du nombre de robots. */
-  private async applyFleetEffects(fleetId: string, fleet: FleetState, { action }: TelemetryRoute): Promise<void> {
+  private async applyFleetEffects(
+    fleetId: string, fleet: FleetState, { scope, action }: TelemetryRoute, simulated: boolean,
+  ): Promise<void> {
     switch (action.kind) {
       case 'datum':
         fleet.datum = { lat: action.lat, lon: action.lon };
@@ -117,10 +123,10 @@ export class MqttTelemetryService implements OnModuleInit, OnModuleDestroy {
         return;
       }
       case 'health':
-        fleet.tracker.onHealth(action.data);
+        if (scope === 'ugv') fleet.tracker.onHealth(action.data);   // rapport = mission UGV
         return;
       case 'mission': {
-        const finished = fleet.tracker.onMissionStatus(action.data);
+        const finished = simulated ? null : fleet.tracker.onMissionStatus(action.data);
         if (finished) await this.saveReport(finished);
         await this.link.onMissionStatus(
           fleetId,
@@ -145,6 +151,9 @@ export class MqttTelemetryService implements OnModuleInit, OnModuleDestroy {
         return;
       case 'health':
         this.ingest.health(robot.id, action.data as unknown as Omit<SystemHealthEvent, 'robotId'>);
+        return;
+      case 'event':
+        this.ingest.event(robot.id, action.data as unknown as Omit<RobotEventPayload, 'robotId'>);
         return;
       case 'mission':
         await this.ingest.mission(robot.id, action.data);

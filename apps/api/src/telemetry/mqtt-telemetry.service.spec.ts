@@ -7,7 +7,7 @@ const DRONE = { id: 'drone-1', mqttFleet: 'f', mqttAgent: 'drone' } as RobotEnti
 function setup(robots: RobotEntity[] = [UGV, DRONE]) {
   const ingest = {
     status: jest.fn(), telemetry: jest.fn(), health: jest.fn(),
-    mission: jest.fn().mockResolvedValue(undefined), agentStatus: jest.fn(),
+    mission: jest.fn().mockResolvedValue(undefined), agentStatus: jest.fn(), event: jest.fn(),
   };
   const link = { onMissionStatus: jest.fn().mockResolvedValue(undefined) };
   const reports = { ingest: jest.fn().mockResolvedValue({}) };
@@ -74,6 +74,23 @@ describe('MqttTelemetryService', () => {
     expect(reports.ingest).toHaveBeenCalledWith(expect.objectContaining({
       mission_id: 'uuid-m', name: 'Inspection serre', status: 'COMPLETED',
     }));
+  });
+
+  it('flotte simulée : statut diffusé et START consulté, mais pas de rapport (la démo fait les siens)', async () => {
+    const sim = (r: RobotEntity) => ({ ...r, isSimulated: true }) as RobotEntity;
+    const { send, ingest, link, reports } = setup([sim(UGV), sim(DRONE)]);
+    await send('telemetry/mission/status', { state: 'RUNNING', mission_id: '', total_wp: 3 });
+    await send('telemetry/mission/status', { state: 'COMPLETED', mission_id: '', total_wp: 3 });
+    expect(ingest.mission).toHaveBeenCalledTimes(2);
+    expect(link.onMissionStatus).toHaveBeenCalledTimes(2);
+    expect(reports.ingest).not.toHaveBeenCalled();
+  });
+
+  it('événement d\'un agent → journal de son robot uniquement', async () => {
+    const { send, ingest } = setup();
+    await send('telemetry/drone/event', { type: 'warn', msg: 'Vent fort', timestamp: '2026-01-01T00:00:00Z' });
+    expect(ingest.event).toHaveBeenCalledTimes(1);
+    expect(ingest.event).toHaveBeenCalledWith('drone-1', { type: 'warn', msg: 'Vent fort', timestamp: '2026-01-01T00:00:00Z' });
   });
 
   it('robot muet au-delà du délai → OFFLINE une seule fois', async () => {

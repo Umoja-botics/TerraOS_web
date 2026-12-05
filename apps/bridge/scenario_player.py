@@ -5,6 +5,10 @@ It is a narrator, not an orchestrator: it replays a declarative sequence and
 emits events. All coordination logic lives in scenario_engine.ScenarioEngine;
 this module only provides HTTP transport + lifecycle endpoints.
 
+The player only drives the simulators' test-bench API (/sim/*). Robot
+telemetry, agent states and events reach terra-api over MQTT, published by the
+simulators themselves; the only call to terra-api is the end-of-scenario hook.
+
 Run:
     SCENARIO_FILE=scenarios/demo_agri.yaml TERRA_API_URL=http://localhost:4000 \
         uvicorn scenario_player:app --host 0.0.0.0 --port 8300
@@ -64,13 +68,12 @@ def _load_scenario(path: str) -> dict:
 
 
 class HttpIO:
-    """Transport for the engine: talks to the sims + terra-api over HTTP."""
+    """Transport for the engine: drives the sims' /sim/* test-bench API."""
 
     def __init__(self, scenario: dict, api_url: str):
         self.api_url = api_url.rstrip("/")
         self.urls = {k: r["url"].rstrip("/") for k, r in scenario["robots"].items()}
         self._cache: dict = {}
-        self.orchestrator_id: str | None = None        # robot the agents report under
         self.active_agents: list = list(_AGENT_KEY)    # agent ids in the running mission
 
     def read_states(self) -> dict:
@@ -83,33 +86,7 @@ class HttpIO:
             except Exception as exc:  # noqa: BLE001
                 log.warning("read_states %s failed: %s", key, exc)
                 states[key] = self._cache.get(key, {})
-        self._publish_agents(states)
         return states
-
-    def _publish_agents(self, states: dict) -> None:
-        """Report each active sim as an agent of the mission's orchestrator robot
-        so the multi-agent MissionPanel shows them launch together."""
-        orch = self.orchestrator_id or (states.get("ugv") or {}).get("robot_id")
-        if not orch:
-            return
-        for agent_id in self.active_agents:
-            st = states.get(_AGENT_KEY[agent_id]) or {}
-            if not st:
-                continue
-            if st.get("estop"):
-                state = "ABORTED"
-            elif st.get("mission_state") == "PAUSED":
-                state = "PAUSED"
-            elif st.get("mission_running"):
-                state = "RUNNING"
-            elif st.get("mission_complete"):
-                state = "COMPLETED"
-            else:
-                state = "IDLE"
-            cur, tot = st.get("current_wp", 0), st.get("total_wp", 0)
-            progress = round(cur / tot * 100) if tot else (100 if state == "COMPLETED" else 0)
-            self._post(f"{self.api_url}/api/v1/robots/{orch}/agents/{agent_id}/status",
-                       {"state": state, "currentWp": cur, "totalWp": tot, "progress": progress})
 
     def act(self, robot: str, do: str, params: dict, states: dict) -> None:
         url = self.urls[robot]
@@ -119,8 +96,7 @@ class HttpIO:
         elif do == "return_base":
             self._post(f"{url}/sim/return_base", {})
         elif do == "follow_path":
-            self._post(f"{url}/commands/mission/command",
-                       {"agent_id": "ugv", "command": "START"})
+            self._post(f"{url}/sim/command", {"command": "START"})
         elif do == "goto":
             tgt = params["target"]
             self._post(f"{url}/sim/goto", {"lat": tgt["lat"], "lon": tgt["lon"]})
@@ -132,17 +108,13 @@ class HttpIO:
             log.warning("unknown action %s.%s", robot, do)
 
     def emit(self, robot_key: str, level: str, message: str, states: dict) -> None:
-        robot_id = (states.get(robot_key, {}) or {}).get("robot_id")
-        if not robot_id:
-            robot_id = (self._cache.get(robot_key, {}) or {}).get("robot_id")
-        if not robot_id:
-            log.warning("emit: no robot_id for %s — skipping", robot_key)
+        """The sim publishes the event as its own (telemetry/{agent}/event)."""
+        url = self.urls.get(robot_key)
+        if not url:
+            log.warning("emit: unknown robot %s — skipping", robot_key)
             return
-        self._post(f"{self.api_url}/api/v1/robots/{robot_id}/telemetry/event", {
-            "type": _LEVEL_TYPE.get(level, "system"),
-            "msg": message,
-            "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        })
+        self._post(f"{url}/sim/event",
+                   {"type": _LEVEL_TYPE.get(level, "system"), "msg": message})
 
     def sleep(self, seconds: float) -> None:
         time.sleep(max(0.0, seconds / SPEED))
@@ -154,16 +126,14 @@ class HttpIO:
     def halt_robots(self) -> None:
         """Cancel any in-progress motion on every sim (used on stop/abort)."""
         for url in self.urls.values():
-            self._post(f"{url}/commands/mission/command",
-                       {"agent_id": "all", "command": "CANCEL"})
+            self._post(f"{url}/sim/command", {"command": "CANCEL"})
 
     def command_sim(self, key: str, command: str) -> None:
         """Send a mission command (PAUSE/RESUME/…) to one sim by robot key."""
-        self._post(f"{self.urls[key]}/commands/mission/command",
-                   {"agent_id": "all", "command": command})
+        self._post(f"{self.urls[key]}/sim/command", {"command": command})
 
     def estop_sim(self, key: str, active: bool) -> None:
-        self._post(f"{self.urls[key]}/commands/estop", {"active": active})
+        self._post(f"{self.urls[key]}/sim/estop", {"active": active})
 
     def wait_ready(self, timeout: float = 10.0) -> bool:
         """Best-effort wait until every sim answers /health."""
@@ -238,7 +208,6 @@ class Player:
                 return {"ok": False, "reason": "already running", **self.status()}
             agents = [a for a in (agents or list(_AGENT_KEY)) if a in _AGENT_KEY] or ["ugv"]
             self.io.active_agents = agents
-            self.io.orchestrator_id = robot_id or None
             if not self.io.wait_ready(timeout=10.0):
                 log.warning("starting mission before all sims are ready")
             self.io.reset_robots()      # clean slate → relaunchable
@@ -319,7 +288,7 @@ app = FastAPI(title="terra-scenario-player", version="1.0.0")
 
 class StartReq(BaseModel):
     agents: list[str] | None = None   # subset of ugv|brouette|drone (default: all)
-    robotId: str | None = None        # orchestrator robot the agents report under
+    robotId: str | None = None        # informative: agents report over MQTT (fleet)
 
 
 class CtrlReq(BaseModel):

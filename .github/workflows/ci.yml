@@ -76,8 +76,12 @@ jobs:
           docker compose config --quiet
           docker compose --profile tunnel config --quiet
           docker compose -f robot-sim/docker-compose.yml config --quiet
+      - name: docker compose config (démo)
+        run: docker compose -f docker-compose.demo.yml config --quiet
       - name: Scripts shell
-        run: bash -n deploy/vps/scripts/*.sh && sh -n deploy/vps/robot-sim/render-conf.sh
+        run: |
+          for f in deploy/vps/scripts/*.sh apps/bridge/launch_sim.sh apps/bridge/launch_demo.sh; do bash -n "$f"; done
+          sh -n deploy/vps/robot-sim/render-conf.sh
 
   bridge:
     name: Bridge Python (syntaxe + imports)
@@ -95,3 +99,10 @@ jobs:
           python -m pyflakes apps/bridge > /tmp/pyflakes.log || true
           cat /tmp/pyflakes.log
           ! grep -E "undefined name|syntax" /tmp/pyflakes.log
+      - name: Tests simulateurs (contrat MQTT, scénario, trajectoire)
+        working-directory: apps/bridge
+        run: |
+          pip install pyyaml
+          python test_sim_contract.py
+          python test_scenario.py
+          python test_trajectory.py

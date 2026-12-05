@@ -39,9 +39,47 @@ describe('Contrat MQTT — télémétrie', () => {
   });
 
   it('autres flux agent → telemetry {stream: payload} sur le robot de l\'agent', () => {
-    expect(routeTelemetry('telemetry/brouette/battery', { percentage: 40 })).toEqual([
-      { scope: 'brouette', action: { kind: 'telemetry', data: { battery: { percentage: 40 } } } },
+    expect(routeTelemetry('telemetry/brouette/load', { kg: 40 })).toEqual([
+      { scope: 'brouette', action: { kind: 'telemetry', data: { load: { kg: 40 } } } },
     ]);
+  });
+
+  it('flux communs : mêmes conversions pour un agent que pour l\'UGV', () => {
+    expect(routeTelemetry('telemetry/brouette/battery', { percentage: 40 })).toEqual([
+      { scope: 'brouette', action: { kind: 'status', data: { battery: 0.4, voltage: undefined, connected: true } } },
+    ]);
+    const [imu] = routeTelemetry('telemetry/drone/imu', { roll_deg: 0, pitch_deg: 0, yaw_deg: 90 });
+    expect(imu.scope).toBe('drone');
+    expect((imu.action as unknown as { data: { imu: { yaw: number } } }).data.imu.yaw).toBeCloseTo(Math.PI / 2);
+    expect(routeTelemetry('telemetry/drone/odom', { linear_x: 2, angular_z: 0.1 })).toEqual([
+      { scope: 'drone', action: { kind: 'telemetry', data: { velocity: { linear: 2, angular: 0.1 } } } },
+    ]);
+    expect(routeTelemetry('telemetry/drone/mode', { mode: 'mission' })).toEqual([
+      { scope: 'drone', action: { kind: 'status', data: { mode: 'MISSION', connected: true } } },
+    ]);
+    expect(routeTelemetry('telemetry/brouette/health', { level: 'WARNING', faults: [] })).toEqual([
+      { scope: 'brouette', action: { kind: 'health', data: { level: 'WARNING', faults: [] } } },
+    ]);
+  });
+
+  it('trajet : points {lat, lon} valides uniquement, pour tout agent', () => {
+    expect(routeTelemetry('telemetry/ugv/path', { points: [{ lat: 1, lon: 2 }, { lat: 'x' }, null] })).toEqual([
+      { scope: 'ugv', action: { kind: 'telemetry', data: { path: [{ lat: 1, lon: 2 }] } } },
+    ]);
+    expect(routeTelemetry('telemetry/drone/path', {})).toEqual([
+      { scope: 'drone', action: { kind: 'telemetry', data: { path: [] } } },
+    ]);
+  });
+
+  it('événement : type borné au journal, horodatage par défaut', () => {
+    const [route] = routeTelemetry('telemetry/ugv/event', { type: 'inconnu', msg: 'Bac plein' });
+    expect(route.scope).toBe('ugv');
+    expect(route.action).toEqual({ kind: 'event', data: { type: 'system', msg: 'Bac plein', timestamp: expect.any(String) } });
+  });
+
+  it('mode et santé UGV restent sur telemetry/system/*', () => {
+    expect(routeTelemetry('telemetry/ugv/mode', { mode: 'X' })).toEqual([]);
+    expect(routeTelemetry('telemetry/ugv/health', {})).toEqual([]);
   });
 
   it('présence et topics inconnus', () => {

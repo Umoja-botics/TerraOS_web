@@ -24,6 +24,9 @@ services:
       # Le défaut de docker-compose.demo.yml est public : interdit sur un VPS exposé.
       SIM_ROBOT_TOKEN: ${SIM_ROBOT_TOKEN:?set a strong SIM_ROBOT_TOKEN (openssl rand -hex 32)}
 
+  mqtt:
+    restart: unless-stopped
+
   sim-ugv:
     restart: unless-stopped
 

@@ -50,7 +50,7 @@ export class SimSeedService implements OnApplicationBootstrap {
     await this.seedAll();
   }
 
-  /** Idempotent: create anything missing, refresh bridge URLs. */
+  /** Idempotent: create anything missing, refresh the MQTT link of the demo robots. */
   async seedAll() {
     await this.seedRobots();
     await this.seedPath();
@@ -58,28 +58,37 @@ export class SimSeedService implements OnApplicationBootstrap {
     await this.seedDemoUsers();
   }
 
+  /** Flotte MQTT de la démo (terra/{fleet}/…) : doit valoir MQTT_FLEET des simulateurs. */
+  get demoFleet(): string {
+    return this.config.get<string>('SIM_MQTT_FLEET') || 'demo';
+  }
+
+  /**
+   * Les 3 simulateurs forment UNE flotte multi-agent, comme un robot Faucon
+   * réel : l'UGV de référence + ses agents brouette et drone.
+   */
   private async seedRobots() {
-    const fleet = [
-      { id: DEMO_IDS.ugv,   name: 'UGV Faucon (démo)',          type: 'ugv',
-        url: this.config.get<string>('SIM_UGV_URL')   ?? 'http://localhost:8200',
+    const fleet = this.demoFleet;
+    const robots = [
+      { id: DEMO_IDS.ugv,   name: 'UGV Faucon (démo)',          type: 'ugv',   agent: 'ugv' as const,
         description: 'Robot de travail au sol — simulé' },
-      { id: DEMO_IDS.cart,  name: 'Brouette logistique (démo)', type: 'cart',
-        url: this.config.get<string>('SIM_CART_URL')  ?? 'http://localhost:8201',
+      { id: DEMO_IDS.cart,  name: 'Brouette logistique (démo)', type: 'cart',  agent: 'brouette' as const,
         description: 'Navette de transfert — simulée' },
-      { id: DEMO_IDS.drone, name: 'Drone éclaireur (démo)',     type: 'drone',
-        url: this.config.get<string>('SIM_DRONE_URL') ?? 'http://localhost:8202',
+      { id: DEMO_IDS.drone, name: 'Drone éclaireur (démo)',     type: 'drone', agent: 'drone' as const,
         description: 'Reconnaissance aérienne — simulée' },
     ];
-    for (const r of fleet) {
+    for (const r of robots) {
+      const link = { mqttFleet: fleet, mqttAgent: r.agent, bridgeUrl: null, isSimulated: true };
       const existing = await this.robots.findOneBy({ id: r.id });
       if (!existing) {
         await this.robots.save({
           id: r.id, name: r.name, type: r.type, status: RobotStatus.OFFLINE,
-          bridgeUrl: r.url, description: r.description, isSimulated: true,
+          description: r.description, ...link,
         });
-        this.log.log(`Demo robot created: ${r.name}`);
-      } else if (existing.bridgeUrl !== r.url || !existing.isSimulated) {
-        await this.robots.update(r.id, { bridgeUrl: r.url, isSimulated: true });
+        this.log.log(`Demo robot created: ${r.name} (flotte ${fleet}, agent ${r.agent})`);
+      } else if (existing.mqttFleet !== fleet || existing.mqttAgent !== r.agent
+        || existing.bridgeUrl !== null || !existing.isSimulated) {
+        await this.robots.update(r.id, link);
       }
     }
   }

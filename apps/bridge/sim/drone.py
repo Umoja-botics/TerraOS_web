@@ -136,8 +136,5 @@ class DroneSim(BaseSim):
         # No default survey area from the frontend → just return home/hover.
         return self.return_base()
 
-    def extra_telemetry(self) -> dict:
-        return {"coverage": round(self.coverage, 1)}
-
     def extra_state(self) -> dict:
         return {"state": self.drone_state, "coverage": round(self.coverage, 1)}

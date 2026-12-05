@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  node:
+    name: API + Web (types, tests, build)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4   # version lue dans packageManager
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build @terra-os/types
+        run: pnpm --filter @terra-os/types build
+      - name: API — typecheck
+        run: pnpm --filter @terra-os/api exec tsc --noEmit -p tsconfig.json
+      - name: API — tests
+        run: pnpm --filter @terra-os/api test
+      - name: API — build
+        run: pnpm --filter @terra-os/api build
+      - name: Web — typecheck + build
+        run: pnpm --filter @terra-os/web build
+
+  migrations:
+    name: Migrations Postgres (base vide)
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: terraos
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://postgres:ci@localhost:5432/terraos
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter @terra-os/types build
+      - name: Appliquer les migrations
+        working-directory: apps/api
+        run: pnpm migration:run
+      - name: Le schéma correspond aux entités (aucune migration en attente)
+        working-directory: apps/api
+        run: pnpm typeorm schema:log | tee /tmp/schema.log && grep -q "Your schema is up to date" /tmp/schema.log
+
+  bridge:
+    name: Bridge Python (syntaxe + imports)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install pyflakes
+      - name: Compilation
+        run: python -m compileall -q apps/bridge
+      - name: Pyflakes (noms indéfinis uniquement ; imports inutilisés tolérés)
+        run: |
+          python -m pyflakes apps/bridge > /tmp/pyflakes.log || true
+          cat /tmp/pyflakes.log
+          ! grep -E "undefined name|syntax" /tmp/pyflakes.log

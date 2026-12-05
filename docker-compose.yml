@@ -39,13 +39,15 @@ services:
       - "host.docker.internal:host-gateway"
     environment:
       DATABASE_URL: postgresql://terraos:${POSTGRES_PASSWORD:-terraos}@postgres:5432/terraos
-      TYPEORM_SYNCHRONIZE: "true"
+      # Schéma géré par les migrations (exécutées au démarrage de l'API).
+      TYPEORM_SYNCHRONIZE: "false"
       JWT_SECRET: ${JWT_SECRET:?set a strong JWT_SECRET}
       JWT_EXPIRES_IN: 7d
       PORT: "4000"
       WEB_URL: ${WEB_URL:-http://localhost:8080}
-      # Allow creating the first admin via POST /api/v1/seed/admin (then remove).
-      ALLOW_SEED_ADMIN: ${ALLOW_SEED_ADMIN:-true}
+      # Création du premier admin via POST /api/v1/seed/admin : fermé par
+      # défaut. Lancer une fois avec ALLOW_SEED_ADMIN=true, puis relancer sans.
+      ALLOW_SEED_ADMIN: ${ALLOW_SEED_ADMIN:-false}
       # Explicitly off → no simulated robots, no demo accounts (overrides any
       # stray .env the image might carry).
       DEMO_MODE: "false"

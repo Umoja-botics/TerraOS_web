@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
+import { MIGRATIONS } from './database/migrations';
 import { TypeOrmModule, type TypeOrmModuleOptions } from '@nestjs/typeorm';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
@@ -36,12 +37,17 @@ import { DemoModule } from './demo/demo.module';
           };
         }
 
+        // Postgres (prod) : sans synchronize, le schéma est géré par les
+        // migrations, exécutées au démarrage (transaction par migration).
         return {
           type: 'postgres',
           url: dbUrl,
           ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
           autoLoadEntities: true,
           synchronize: shouldSynchronize,
+          migrations: MIGRATIONS,
+          migrationsRun: !shouldSynchronize,
+          migrationsTransactionMode: 'each',
         };
       },
     }),

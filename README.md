@@ -115,6 +115,21 @@ Si tu veux que Vercel et Render commandent un bridge qui tourne sur ta machine, 
 
 Si tu dois créer le premier compte admin en production, mets temporairement `ALLOW_SEED_ADMIN=true` dans Render, appelle `POST /api/v1/seed/admin`, puis remets la variable à `false`.
 
+### Schéma de base de données (Postgres)
+
+En production (`docker-compose.yml`, `render.yaml`), `TYPEORM_SYNCHRONIZE=false` : le schéma est
+géré par les migrations de `apps/api/src/migrations/`, appliquées automatiquement au démarrage
+de l'API. Une base existante créée auparavant par `synchronize` est reprise telle quelle
+(la migration initiale ne fait rien si les tables existent déjà).
+
+Après modification d'une entité :
+```bash
+cd apps/api
+DATABASE_URL=postgresql://... pnpm typeorm migration:generate src/migrations/<Nom>
+# puis ajouter la classe dans src/database/migrations.ts
+```
+SQLite (dev, embarqué) garde `synchronize`.
+
 ### Liaison frontend/backend
 
 - Sur Vercel, `VITE_API_URL` doit pointer vers l’URL publique de Render.

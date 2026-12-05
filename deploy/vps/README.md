@@ -71,7 +71,18 @@ cd .. && docker compose logs mqtt | grep terra_1   # « New bridge connected …
 
 ### Brancher Faucon (simulation ROS) à la place de robot-sim
 
-Le fichier `robot-sim/mosquitto.conf.template` est la configuration du broker **du robot**. Faucon l'utilisera dans `docker/mosquitto.conf`, en remplaçant les variables : flotte (`MQTT_ROBOT_ID`), hôte et port du VPS, mot de passe. Il faut aussi copier `mosquitto/certs/ca.crt` sur le robot.
+Côté Faucon, c'est le service `terra-cloud-link` (profil Compose `cloud`) qui joue le rôle de `robot-sim`. C'est un relais Mosquitto entre le broker local du robot et ce broker, et il ne modifie pas le broker du robot. Arrêter d'abord `robot-sim` (`cd robot-sim && docker compose down`), car les deux utilisent le même compte de flotte.
+
+Dans le dépôt Faucon :
+
+```bash
+cp <TerraOS_web>/deploy/vps/mosquitto/certs/ca.crt docker/cloud/ca.crt
+echo 'CLOUD_MQTT_PASSWORD=<mot de passe de terra_1>' >> docker/.env.secrets
+make sim CLOUD=true          # .env.sim : CLOUD_MQTT_HOST=localhost, MQTT_ROBOT_ID=terra_1
+make logs-cloud              # « Connecting bridge terraos-cloud », puis aucune erreur
+```
+
+Le robot simulé passe **ONLINE** dans le web. On peut alors lancer une mission, déclencher un e-stop et l'acquitter. Pour la configuration terrain et le dépannage, voir `docs/cloud_link.md` dans Faucon. Le contrat de topics est dans `docs/mqtt_contract.md`.
 
 ---
 

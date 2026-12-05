@@ -59,6 +59,26 @@ jobs:
         working-directory: apps/api
         run: pnpm typeorm schema:log | tee /tmp/schema.log && grep -q "Your schema is up to date" /tmp/schema.log
 
+  deploy:
+    name: Compose VPS (validation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config (VPS + robot-sim)
+        working-directory: deploy/vps
+        env:
+          POSTGRES_PASSWORD: ci
+          JWT_SECRET: ci
+          MQTT_API_PASSWORD: ci
+          WEB_URL: http://localhost:8080
+          ROBOT_MQTT_PASSWORD: ci
+        run: |
+          docker compose config --quiet
+          docker compose --profile tunnel config --quiet
+          docker compose -f robot-sim/docker-compose.yml config --quiet
+      - name: Scripts shell
+        run: bash -n deploy/vps/scripts/*.sh && sh -n deploy/vps/robot-sim/render-conf.sh
+
   bridge:
     name: Bridge Python (syntaxe + imports)
     runs-on: ubuntu-latest

@@ -1,0 +1,33 @@
+# Broker CÔTÉ ROBOT relié au broker VPS (pont mosquitto).
+# Modèle réutilisé par Faucon (docker/mosquitto.conf) — voir README.md.
+#
+# Variables : ${FLEET} ${MQTT_HOST} ${MQTT_PORT} ${ROBOT_MQTT_PASSWORD} ${LOCAL_PORT}
+
+# Broker local : ROS (agv_bridge, mission_bridge…) et IHM terrain s'y connectent.
+# Il fonctionne sans internet ; le pont se rétablit seul.
+listener ${LOCAL_PORT}
+allow_anonymous true
+log_dest stdout
+
+connection vps
+address ${MQTT_HOST}:${MQTT_PORT}
+bridge_cafile /mosquitto/certs/ca.crt
+bridge_insecure false
+bridge_protocol_version mqttv311
+remote_clientid ${FLEET}-bridge
+remote_username ${FLEET}
+remote_password ${ROBOT_MQTT_PASSWORD}
+# Pas de file d'attente côté VPS pendant une coupure : une commande émise
+# robot déconnecté est perdue plutôt que livrée en retard (START, e-stop…).
+cleansession true
+notifications false
+keepalive_interval 30
+restart_timeout 5 30
+try_private true
+
+# Robot → cloud
+topic terra/${FLEET}/telemetry/# out 1
+topic terra/${FLEET}/presence/# out 1
+# Cloud → robot
+topic terra/${FLEET}/commands/# in 1
+topic terra/${FLEET}/mission/ugv in 1

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useFleet } from '@/hooks/useFleet';
 import { useCreateMission, useLoadMissionProfile, usePaths } from '@/hooks/useApi';
+import { missionPathLines } from '@/lib/missionPath';
 import { useMissionStore } from '@/store/missionStore';
 import { MissionPanel } from '@/components/widgets/MissionPanel';
 import { MissionPlannerModal, type MissionPlannerDraft } from '@/components/widgets/MissionPlannerModal';
@@ -109,13 +110,11 @@ export function DashboardPage() {
   const presentation = usePresentationStore((s) => s.active);
   const setPresentation = usePresentationStore((s) => s.setActive);
   const pathById = useMemo(() => new Map(paths.map((path) => [path.id, path])), [paths]);
-  const missionPathWaypoints = useMemo(() => {
-    const agentConfigs = missionProfile?.agentConfigs ?? [];
-    const pathId =
-      agentConfigs.find((config) => config.agentId === 'ugv' && config.pathId)?.pathId ??
-      agentConfigs.find((config) => config.pathId)?.pathId;
-    return pathId ? pathById.get(pathId)?.waypoints : undefined;
-  }, [missionProfile, pathById]);
+  // Chemins de tous les agents de la mission chargée (pas seulement l'UGV)
+  const missionLines = useMemo(
+    () => missionPathLines(missionProfile?.agentConfigs, pathById),
+    [missionProfile, pathById],
+  );
 
   useEffect(() => {
     const syncFullscreen = () => {
@@ -249,7 +248,7 @@ export function DashboardPage() {
               </div>
             }
           >
-            <MapWidget fleet={fleet} selectedRobot={selectedRobot} pathWaypoints={missionPathWaypoints} />
+            <MapWidget fleet={fleet} selectedRobot={selectedRobot} pathLines={missionLines} />
           </Suspense>
         </div>
 

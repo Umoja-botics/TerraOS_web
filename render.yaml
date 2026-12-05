@@ -22,7 +22,7 @@ services:
       - key: SIM_BRIDGE_URL
         value: "https://terraos-sim.onrender.com"
       - key: TYPEORM_SYNCHRONIZE
-        value: "true"
+        value: "false"
       - key: DATABASE_URL
         fromDatabase:
           name: terraos-db

@@ -1,0 +1,12 @@
+# Droits MQTT TerraOS — contrat terra/{fleet}/… (docs/robot-link.md)
+
+# API : toute la flotte (publie commandes et missions, lit la télémétrie)
+user terra-api
+topic readwrite terra/#
+
+# Robots : un compte par flotte, nom d'utilisateur = fleet (MQTT_ROBOT_ID).
+# Un robot ne voit et ne publie que dans son propre espace.
+pattern write terra/%u/telemetry/#
+pattern write terra/%u/presence/#
+pattern read terra/%u/commands/#
+pattern read terra/%u/mission/#

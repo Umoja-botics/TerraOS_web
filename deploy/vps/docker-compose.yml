@@ -1,0 +1,106 @@
+# TerraOS — déploiement VPS (et répétition locale à l'identique).
+#
+#   cd deploy/vps
+#   cp .env.example .env            # puis remplir les secrets
+#   ./scripts/gen-certs.sh          # CA + certificat TLS du broker
+#   ./scripts/mqtt-user.sh terra-api "$MQTT_API_PASSWORD"
+#   ./scripts/mqtt-user.sh terra_1  # un compte par flotte robot
+#   docker compose up -d --build
+#   docker compose --profile tunnel up -d   # + Cloudflare Tunnel (VPS)
+#
+# Ports exposés : 8883 (MQTT TLS, robots) et 127.0.0.1:8080 (web). L'API et
+# Postgres ne sont joignables que depuis le réseau docker ; le web y accède
+# par nginx, Cloudflare Tunnel par le service web.
+#
+# Voir README.md.
+
+name: terraos
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: terraos
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?définir POSTGRES_PASSWORD}
+      POSTGRES_DB: terraos
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U terraos"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  mqtt:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    volumes:
+      - ./mosquitto/mosquitto.conf:/mosquitto/config/mosquitto.conf:ro
+      - ./mosquitto/acl:/mosquitto/config/acl:ro
+      - ./mosquitto/passwd:/mosquitto/config/passwd:ro
+      # Pas la clé de la CA : elle ne sert qu'à signer, sur l'hôte.
+      - ./mosquitto/certs/ca.crt:/mosquitto/certs/ca.crt:ro
+      - ./mosquitto/certs/server.crt:/mosquitto/certs/server.crt:ro
+      - ./mosquitto/certs/server.key:/mosquitto/certs/server.key:ro
+      - mqttdata:/mosquitto/data
+    ports:
+      - "${MQTT_TLS_BIND:-0.0.0.0}:8883:8883"   # robots (TLS + mot de passe)
+      # 1883 reste interne au réseau docker (terra-api)
+
+  api:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mqtt:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://terraos:${POSTGRES_PASSWORD}@postgres:5432/terraos
+      TYPEORM_SYNCHRONIZE: "false"
+      JWT_SECRET: ${JWT_SECRET:?définir JWT_SECRET}
+      JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
+      PORT: "4000"
+      WEB_URL: ${WEB_URL:?définir WEB_URL}
+      ALLOW_SEED_ADMIN: ${ALLOW_SEED_ADMIN:-false}
+      DEMO_MODE: "false"
+      ROBOT_AUTH: ${ROBOT_AUTH:-required}
+      # Lien MQTT natif (docs/robot-link.md) — broker interne, sans TLS
+      MQTT_URL: mqtt://mqtt:1883
+      MQTT_USERNAME: terra-api
+      MQTT_PASSWORD: ${MQTT_API_PASSWORD:?définir MQTT_API_PASSWORD}
+      MQTT_ROBOT_TIMEOUT_S: ${MQTT_ROBOT_TIMEOUT_S:-10}
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/v1/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 30s
+
+  web:
+    build:
+      context: ../..
+      dockerfile: docker/Dockerfile.web
+    restart: unless-stopped
+    depends_on: [api]
+    ports:
+      # Local seulement : sur le VPS, l'accès public passe par Cloudflare Tunnel.
+      - "${WEB_BIND:-127.0.0.1}:8080:80"
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    profiles: ["tunnel"]
+    restart: unless-stopped
+    depends_on: [web]
+    # Tunnel créé dans Cloudflare Zero Trust ; route publique → http://web:80
+    command: tunnel --no-autoupdate run
+    environment:
+      # Vide → cloudflared refuse de démarrer (seulement avec --profile tunnel).
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:-}
+
+volumes:
+  pgdata:
+  mqttdata:

@@ -1,0 +1,30 @@
+# Répétition locale du côté ROBOT : un mosquitto relié au broker VPS en TLS,
+# exactement comme le fera le robot réel. Sert à tester l'ensemble avant
+# Hostinger, sans ROS.
+#
+#   cd deploy/vps/robot-sim
+#   FLEET=terra_1 ROBOT_MQTT_PASSWORD=… docker compose up -d
+#   # publier de la télémétrie « robot » :
+#   docker compose exec robot-broker mosquitto_pub -p 1884 \
+#     -t terra/terra_1/telemetry/ugv/gps -m '{"latitude":48.85,"longitude":2.35}'
+#
+# Réseau hôte (comme Faucon) ; port local 1884 pour ne pas gêner un mosquitto
+# Faucon déjà lancé sur 1883.
+
+name: terraos-robot-sim
+
+services:
+  robot-broker:
+    image: eclipse-mosquitto:2
+    network_mode: host
+    environment:
+      FLEET: ${FLEET:-terra_1}
+      MQTT_HOST: ${MQTT_HOST:-127.0.0.1}
+      MQTT_PORT: ${MQTT_PORT:-8883}
+      ROBOT_MQTT_PASSWORD: ${ROBOT_MQTT_PASSWORD:?définir ROBOT_MQTT_PASSWORD (scripts/mqtt-user.sh)}
+      LOCAL_PORT: ${LOCAL_PORT:-1884}
+    volumes:
+      - ./mosquitto.conf.template:/mosquitto/template.conf:ro
+      - ./render-conf.sh:/mosquitto/render-conf.sh:ro
+      - ../mosquitto/certs/ca.crt:/mosquitto/certs/ca.crt:ro
+    entrypoint: ["/bin/sh", "/mosquitto/render-conf.sh"]

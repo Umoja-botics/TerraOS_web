@@ -86,7 +86,11 @@ pip install -r requirements.txt
 
 ---
 
-## Hébergement gratuit (cloud)
+## Production sur VPS (recommandé)
+
+Stack complète (Postgres, API, web, broker MQTT TLS, Cloudflare Tunnel) et répétition locale à l'identique : voir [deploy/vps/README.md](../deploy/vps/README.md).
+
+## Hébergement gratuit (cloud) — historique
 
 Architecture recommandée sans modification de code :
 

@@ -31,4 +31,13 @@ export class RobotEntity {
   // and routes mission control to the scenario player instead of a real bridge.
   @Column({ type: 'boolean', default: false })
   isSimulated: boolean;
+
+  // SHA-256 (hex) du token robot → API. Jamais renvoyé par l'API (select: false).
+  @Column({ type: 'varchar', length: 64, nullable: true, select: false })
+  apiTokenHash?: string | null;
+
+  // Date ISO de génération du token (varchar : portable sqlite/postgres).
+  // null = aucun token configuré. Affiché dans l'UI, ne révèle rien du token.
+  @Column({ type: 'varchar', length: 32, nullable: true })
+  apiTokenSetAt: string | null;
 }

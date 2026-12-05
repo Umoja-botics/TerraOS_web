@@ -1,6 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
-import type { Robot, Mission, Path, MissionReport, CreateMissionDto, CreateRobotDto, RobotTokenResponse } from '@terra-os/types';
+import { useAuthStore } from '@/store/authStore';
+import type { Robot, Mission, Path, MissionReport, CreateMissionDto, CreateRobotDto, RobotTokenResponse, AuthResponse } from '@terra-os/types';
 
 export function useRobots() {
   return useQuery({
@@ -45,10 +46,23 @@ export function useCreateRobot() {
   });
 }
 
+/**
+ * Changer son mot de passe révoque côté serveur toutes les sessions, y compris
+ * celle-ci : on se reconnecte aussitôt avec le nouveau mot de passe pour
+ * rester connecté sur ce poste (les autres postes sont déconnectés).
+ */
 export function useChangeOwnPassword() {
+  const setAuth = useAuthStore((s) => s.setAuth);
   return useMutation({
-    mutationFn: (dto: { currentPassword: string; newPassword: string }) =>
-      api.patch('/api/v1/users/me/password', dto).then(() => undefined),
+    mutationFn: async (dto: { email: string; currentPassword: string; newPassword: string }) => {
+      await api.patch('/api/v1/users/me/password', {
+        currentPassword: dto.currentPassword, newPassword: dto.newPassword,
+      });
+      const { data } = await api.post<AuthResponse>('/api/v1/auth/login', {
+        email: dto.email, password: dto.newPassword,
+      });
+      setAuth(data.accessToken, data.user);
+    },
   });
 }
 

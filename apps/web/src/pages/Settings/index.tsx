@@ -22,6 +22,7 @@ function apiErrorMessage(err: unknown, fallback: string): string {
 
 function ChangePasswordForm() {
   const changePassword = useChangeOwnPassword();
+  const { user } = useAuth();
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword,     setNewPassword]     = useState('');
   const [confirmation,    setConfirmation]    = useState('');
@@ -30,9 +31,9 @@ function ChangePasswordForm() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPassword !== confirmation) return;
+    if (newPassword !== confirmation || !user) return;
     changePassword.mutate(
-      { currentPassword, newPassword },
+      { email: user.email, currentPassword, newPassword },
       {
         onSuccess: () => {
           setCurrentPassword(''); setNewPassword(''); setConfirmation('');
@@ -52,7 +53,7 @@ function ChangePasswordForm() {
       )}
       {changePassword.isSuccess && (
         <p className="text-sm text-green-400 bg-green-900/20 border border-green-800 rounded p-2">
-          Mot de passe modifié
+          Mot de passe modifié — les autres sessions ont été déconnectées
         </p>
       )}
 

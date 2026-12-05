@@ -18,6 +18,13 @@ export class UserEntity {
   @Column({ type: 'varchar', default: Role.VIEWER })
   role: Role;
 
+  /**
+   * Version des sessions : recopiée dans le JWT (claim `tv`), incrémentée à
+   * chaque changement de mot de passe → tous les tokens émis avant sont refusés.
+   */
+  @Column({ type: 'int', default: 0 })
+  tokenVersion: number;
+
   @CreateDateColumn()
   createdAt: Date;
 }

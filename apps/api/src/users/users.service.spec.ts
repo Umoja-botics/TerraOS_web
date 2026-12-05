@@ -19,6 +19,9 @@ async function storedHash(repo: { update: jest.Mock }): Promise<string> {
   expect(repo.update).toHaveBeenCalledTimes(1);
   const [where, values] = repo.update.mock.calls[0];
   expect(where).toEqual({ id: USER_ID });
+  // Chaque changement de mot de passe doit révoquer les sessions (JwtStrategy).
+  expect(typeof values.tokenVersion).toBe('function');
+  expect(values.tokenVersion()).toBe('"tokenVersion" + 1');
   return values.passwordHash;
 }
 

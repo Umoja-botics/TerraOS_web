@@ -56,33 +56,9 @@ cd apps/api && node dist/main
 
 # Terminal 2 — Web (preview build)
 cd apps/web && pnpm preview
-
-# Terminal 3 — Bridge (sur le robot)
-cd apps/bridge && ./launch.sh
-cd apps/bridge && ./launch.sh use_brouette=true use_drone=true
 ```
 
----
-
-## Bridge
-
-### Environnement Python (première fois)
-```bash
-cd apps/bridge
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
-
-### Options de lancement
-```bash
-./launch.sh                                    # UGV seul, ROS2 DDS
-./launch.sh use_brouette=true                  # + Brouette
-./launch.sh use_drone=true                     # + Drone
-./launch.sh use_brouette=true use_drone=true   # Tous
-./launch.sh mqtt=true                          # Forcer MQTT
-./launch.sh mqtt=true mqtt_host=192.168.1.50   # MQTT broker distant
-```
+Les robots se connectent en MQTT (pas de bridge à lancer côté serveur) : voir [robot-link.md](robot-link.md) et, côté Faucon, `docs/cloud_link.md`.
 
 ---
 
@@ -99,7 +75,7 @@ Architecture recommandée sans modification de code :
 | terra-web | [Vercel](https://vercel.com) | Détecte Vite auto, déploie sur push GitHub |
 | terra-api | [Render](https://render.com) | Service web Node, sleep après 15min inactivité |
 | Base de données | [Supabase](https://supabase.com) | PostgreSQL 500MB gratuit |
-| terra-bridge | Robot embarqué | Toujours sur le robot, pointer `TERRA_API_URL` vers Render |
+| Broker MQTT | Hébergé à part | Les robots s'y relient (contrat `terra/{fleet}/…`) ; `MQTT_URL` côté API |
 
 ### Variables d'environnement à configurer sur Render
 ```env
@@ -114,12 +90,7 @@ VITE_API_URL=https://terra-api.onrender.com
 VITE_SOCKET_URL=https://terra-api.onrender.com
 ```
 
-### Sur le robot (launch.sh)
-```bash
-TERRA_API_URL=https://terra-api.onrender.com ./launch.sh mqtt=true mqtt_host=localhost
-```
-
-**Prérequis réseau** : le robot doit avoir accès internet pour joindre l'API distante.
+**Prérequis réseau** : le robot doit avoir accès internet pour joindre le broker MQTT.
 
 ---
 
@@ -147,20 +118,20 @@ Vercel et Render ont des intégrations GitHub natives — un push sur `main` dé
 # Vérifier les process qui tournent
 ps aux | grep -E "node dist/main|uvicorn"
 
-# Arrêter API + bridges
-kill $(lsof -ti :4000) $(lsof -ti :8100) $(lsof -ti :8101) $(lsof -ti :8102)
+# Arrêter l'API et les simulateurs de démo
+kill $(lsof -ti :4000) $(lsof -ti :8200) $(lsof -ti :8201) $(lsof -ti :8202) $(lsof -ti :8300)
 
 # Inspecter la base SQLite
 python3 -c "
 import sqlite3
 conn = sqlite3.connect('apps/api/terraos-dev.sqlite')
-for row in conn.execute('SELECT id, name, type, bridgeUrl FROM robots'):
+for row in conn.execute('SELECT id, name, type, mqttFleet, mqttAgent FROM robots'):
     print(row)
 "
 
 # Logs API en live
 tail -f /tmp/api.log
 
-# Logs bridge en live
-tail -f /tmp/bridge.log
+# Messages MQTT d'une flotte en live
+mosquitto_sub -h localhost -v -t 'terra/<flotte>/#'
 ```

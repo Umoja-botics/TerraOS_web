@@ -1,5 +1,5 @@
 /**
- * Télémétrie MQTT → API : remplace le relais MQTT → HTTP des bridges.
+ * Télémétrie MQTT → API (lien robot unique).
  *
  * Pour chaque message terra/{fleet}/… :
  *   1. effets au niveau flotte (une fois) : datum, rapport de mission,
@@ -29,7 +29,7 @@ import {
 import { TelemetryIngestService, toNumber } from './telemetry-ingest.service';
 
 const FLEET_CACHE_MS = 5000;
-const AGENT_TELEMETRY_INTERVAL_MS = 1000;   // même cadence que agent_bridge.py
+const AGENT_TELEMETRY_INTERVAL_MS = 1000;   // 1 Hz par flux d'agent
 const WATCHDOG_PERIOD_MS = 2000;
 const LAST_SEEN_DB_REFRESH_MS = 30_000;
 

@@ -1,8 +1,8 @@
 /**
  * Commandes API → robot, indépendantes du transport.
  *
- * Le transport (MQTT natif ou bridge HTTP legacy) est choisi par robot dans
- * RobotLinkService ; le reste de l'API ne manipule que ces types.
+ * RobotLinkService les traduit en messages MQTT ; le reste de l'API ne
+ * manipule que ces types.
  */
 export type AgentId = 'ugv' | 'drone' | 'brouette';
 export const AGENT_IDS: readonly AgentId[] = ['ugv', 'drone', 'brouette'];
@@ -21,8 +21,6 @@ export type RobotCommand =
 export interface LinkResult {
   ok: boolean;
   error?: string;
-  /** Réponse brute du bridge HTTP legacy (diagnostic), absente en MQTT. */
-  bridge?: unknown;
 }
 
 export function isAgentId(value: unknown): value is AgentId {

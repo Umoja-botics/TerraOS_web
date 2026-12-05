@@ -4,10 +4,9 @@ import { useAuth } from '@/hooks/useAuth';
 import { mqttLinkFields, MQTT_FLEET_PATTERN } from '@/lib/robotLink';
 import {
   useChangeOwnPassword, useCreateRobot, useRobots, useUpdateRobot, useDeleteRobot,
-  useRotateRobotToken, useRevokeRobotToken,
 } from '@/hooks/useApi';
 import { Role } from '@terra-os/types';
-import type { Robot, RobotTokenResponse } from '@terra-os/types';
+import type { Robot } from '@terra-os/types';
 
 const INPUT_CLASS =
   'w-full bg-gray-800 border border-gray-700 rounded-md px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-brand-500';
@@ -90,7 +89,6 @@ function RobotRegistrationForm({ onSuccess }: { onSuccess: () => void }) {
   const createRobot = useCreateRobot();
   const [name,        setName]        = useState('');
   const [type,        setType]        = useState('UGV');
-  const [bridgeUrl,   setBridgeUrl]   = useState('');
   const [mqttFleet,   setMqttFleet]   = useState('');
   const [description, setDescription] = useState('');
 
@@ -98,12 +96,12 @@ function RobotRegistrationForm({ onSuccess }: { onSuccess: () => void }) {
     e.preventDefault();
     createRobot.mutate(
       {
-        name: name.trim(), type, bridgeUrl: bridgeUrl.trim() || undefined,
+        name: name.trim(), type,
         ...mqttLinkFields(mqttFleet, type), description: description.trim() || undefined,
       },
       {
         onSuccess: () => {
-          setName(''); setBridgeUrl(''); setMqttFleet(''); setDescription('');
+          setName(''); setMqttFleet(''); setDescription('');
           onSuccess();
         },
       },
@@ -150,16 +148,8 @@ function RobotRegistrationForm({ onSuccess }: { onSuccess: () => void }) {
           placeholder="terra_1" />
         <p className="text-xs text-gray-600 mt-1">
           Espace <span className="font-mono">terra/&lt;flotte&gt;/…</span> du robot (MQTT_ROBOT_ID côté Faucon).
-          Prioritaire sur la Bridge URL.
+          Sans flotte, le robot n'est pas pilotable.
         </p>
-      </div>
-
-      <div>
-        <label className="block text-sm text-gray-400 mb-1">Bridge URL (legacy)</label>
-        <input type="url" value={bridgeUrl} onChange={(e) => setBridgeUrl(e.target.value)}
-          className="w-full bg-gray-800 border border-gray-700 rounded-md px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-brand-500 font-mono"
-          placeholder="http://192.168.1.50:8100" />
-        <p className="text-xs text-gray-600 mt-1">Adresse du terra-bridge sur le robot</p>
       </div>
 
       <div>
@@ -176,92 +166,13 @@ function RobotRegistrationForm({ onSuccess }: { onSuccess: () => void }) {
   );
 }
 
-/**
- * Token robot → API. Le token clair n'est affiché qu'une fois, juste après la
- * génération : l'API n'en garde que le hash.
- */
-function RobotTokenPanel({ robot }: { robot: Robot }) {
-  const rotate = useRotateRobotToken();
-  const revoke = useRevokeRobotToken();
-  const [issued, setIssued] = useState<RobotTokenResponse | null>(null);
-  const [copied, setCopied] = useState(false);
-  const hasToken = !!robot.apiTokenSetAt;
-
-  const handleRotate = () => {
-    if (hasToken && !confirm(`Remplacer le token de "${robot.name}" ? L'ancien cessera de fonctionner immédiatement.`)) return;
-    setCopied(false);
-    rotate.mutate(robot.id, { onSuccess: setIssued });
-  };
-
-  const handleRevoke = () => {
-    if (!confirm(`Révoquer le token de "${robot.name}" ? Le robot ne pourra plus envoyer de télémétrie.`)) return;
-    setIssued(null);
-    revoke.mutate(robot.id);
-  };
-
-  const copy = async () => {
-    if (!issued) return;
-    await navigator.clipboard.writeText(issued.token);
-    setCopied(true);
-  };
-
-  return (
-    <div className="border-t border-gray-800 pt-3 space-y-2">
-      <div className="flex items-center justify-between gap-2">
-        <div className="text-xs">
-          <span className="text-gray-500">Token API : </span>
-          {hasToken ? (
-            <span className="text-green-400">configuré le {new Date(robot.apiTokenSetAt as string).toLocaleString()}</span>
-          ) : (
-            <span className="text-amber-400">aucun — télémétrie refusée (sauf ROBOT_AUTH=optional)</span>
-          )}
-        </div>
-        <div className="flex gap-2 shrink-0">
-          <button onClick={handleRotate} disabled={rotate.isPending}
-            className="text-xs px-3 py-1 border border-gray-700 text-gray-300 rounded-md hover:bg-gray-800 disabled:opacity-40">
-            {hasToken ? 'Régénérer' : 'Générer un token'}
-          </button>
-          {hasToken && (
-            <button onClick={handleRevoke} disabled={revoke.isPending}
-              className="text-xs px-3 py-1 border border-red-800/50 text-red-400 rounded-md hover:bg-red-900/20 disabled:opacity-40">
-              Révoquer
-            </button>
-          )}
-        </div>
-      </div>
-
-      {(rotate.error || revoke.error) && <p className="text-xs text-red-400">Erreur — rôle ADMIN requis</p>}
-
-      {issued && (
-        <div className="space-y-2 bg-amber-900/10 border border-amber-800/60 rounded p-2">
-          <p className="text-xs text-amber-300">
-            Copiez ce token maintenant : il ne sera plus jamais affiché.
-          </p>
-          <div className="flex gap-2">
-            <code className="flex-1 text-[11px] font-mono text-gray-100 bg-gray-900 rounded px-2 py-1 break-all select-all">
-              {issued.token}
-            </code>
-            <button onClick={copy} className="text-xs px-3 py-1 border border-gray-700 text-gray-300 rounded-md hover:bg-gray-800">
-              {copied ? 'Copié' : 'Copier'}
-            </button>
-          </div>
-          <p className="text-[11px] text-gray-500 font-mono">
-            Sur le robot : ROBOT_TOKEN=&lt;token&gt; (en-tête {issued.header})
-          </p>
-        </div>
-      )}
-    </div>
-  );
-}
-
-function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
+function RobotRow({ robot }: { robot: Robot }) {
   const updateRobot = useUpdateRobot();
   const deleteRobot = useDeleteRobot();
   const [open, setOpen] = useState(false);
   const [form, setForm] = useState({
     name:        robot.name,
     type:        robot.type,
-    bridgeUrl:   robot.bridgeUrl ?? '',
     mqttFleet:   robot.mqttFleet ?? '',
     description: robot.description ?? '',
   });
@@ -272,7 +183,7 @@ function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
   const handleSave = () => {
     updateRobot.mutate(
       {
-        id: robot.id, ...form, bridgeUrl: form.bridgeUrl || undefined,
+        id: robot.id, ...form,
         ...mqttLinkFields(form.mqttFleet, form.type),
       },
       { onSuccess: () => setOpen(false) },
@@ -294,7 +205,7 @@ function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
             {robot.type}
             {robot.mqttFleet
               ? <> · MQTT terra/{robot.mqttFleet}</>
-              : robot.bridgeUrl && <> · {robot.bridgeUrl}</>}
+              : <> · sans flotte MQTT (non pilotable)</>}
           </div>
           {robot.description && (
             <div className="text-xs text-gray-600 mt-0.5">{robot.description}</div>
@@ -324,7 +235,6 @@ function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
             {([
               ['name',        'Nom',         'text', 'Faucon #1'],
               ['mqttFleet',   'Flotte MQTT', 'text', 'terra_1'],
-              ['bridgeUrl',   'Bridge URL (legacy)', 'url', 'http://robot:8100'],
               ['description', 'Description', 'text', 'Note…'],
             ] as [keyof typeof form, string, string, string][]).map(([key, label, type, placeholder]) => (
               <div key={key} className={key === 'description' ? 'col-span-2' : ''}>
@@ -362,8 +272,6 @@ function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
           </div>
         </div>
       )}
-
-      {isAdmin && <RobotTokenPanel robot={robot} />}
     </div>
   );
 }
@@ -408,7 +316,7 @@ export function SettingsPage() {
 
         {robots.length > 0 ? (
           <div className="space-y-2">
-            {robots.map((robot) => <RobotRow key={robot.id} robot={robot} isAdmin={isAdmin} />)}
+            {robots.map((robot) => <RobotRow key={robot.id} robot={robot} />)}
           </div>
         ) : (
           <p className="text-xs text-gray-600 card text-center py-6">Aucun robot enregistré.</p>

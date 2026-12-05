@@ -30,7 +30,4 @@ export class MissionEntity {
   // Agent configs: JSON array of {agentId, pathId}
   @Column({ nullable: true, type: 'text' })
   agentsJson: string | null;
-
-  @Column({ nullable: true, type: 'text' })
-  orchestratorUrl: string | null;
 }

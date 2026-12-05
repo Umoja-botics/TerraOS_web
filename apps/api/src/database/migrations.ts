@@ -11,6 +11,7 @@ import { AddIsSimulatedToRobot1717200000000 } from '../migrations/1717200000000-
 import { AddApiTokenToRobot1733270400000 } from '../migrations/1733270400000-AddApiTokenToRobot';
 import { AddTokenVersionToUser1733356800000 } from '../migrations/1733356800000-AddTokenVersionToUser';
 import { AddMqttLinkToRobot1733443200000 } from '../migrations/1733443200000-AddMqttLinkToRobot';
+import { DropHttpBridgeColumns1733529600000 } from '../migrations/1733529600000-DropHttpBridgeColumns';
 
 export const MIGRATIONS = [
   InitialSchema1717100000000,
@@ -18,4 +19,5 @@ export const MIGRATIONS = [
   AddApiTokenToRobot1733270400000,
   AddTokenVersionToUser1733356800000,
   AddMqttLinkToRobot1733443200000,
+  DropHttpBridgeColumns1733529600000,
 ];

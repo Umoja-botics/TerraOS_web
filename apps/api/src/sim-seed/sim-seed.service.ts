@@ -78,7 +78,7 @@ export class SimSeedService implements OnApplicationBootstrap {
         description: 'Reconnaissance aérienne — simulée' },
     ];
     for (const r of robots) {
-      const link = { mqttFleet: fleet, mqttAgent: r.agent, bridgeUrl: null, isSimulated: true };
+      const link = { mqttFleet: fleet, mqttAgent: r.agent, isSimulated: true };
       const existing = await this.robots.findOneBy({ id: r.id });
       if (!existing) {
         await this.robots.save({
@@ -86,8 +86,7 @@ export class SimSeedService implements OnApplicationBootstrap {
           description: r.description, ...link,
         });
         this.log.log(`Demo robot created: ${r.name} (flotte ${fleet}, agent ${r.agent})`);
-      } else if (existing.mqttFleet !== fleet || existing.mqttAgent !== r.agent
-        || existing.bridgeUrl !== null || !existing.isSimulated) {
+      } else if (existing.mqttFleet !== fleet || existing.mqttAgent !== r.agent || !existing.isSimulated) {
         await this.robots.update(r.id, link);
       }
     }

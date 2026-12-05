@@ -1,13 +1,11 @@
 /**
  * Point d'entrée unique des commandes API → robot.
  *
- * Choix du transport, par robot :
- *   1. robot.mqttFleet défini  → MQTT natif (contrat terra/{fleet}/…)
- *   2. sinon robot.bridgeUrl   → bridge HTTP legacy (transition)
- *   3. sinon                   → { ok: false, error: 'bridge_unavailable' }
+ * Transport unique : MQTT (contrat terra/{fleet}/…, fleet = robot.mqttFleet).
+ * Un robot sans flotte MQTT n'est pas pilotable ({ ok: false, error: 'bridge_unavailable' }).
  *
- * Les appelants (gateway WebSocket, MissionsService) ne connaissent plus ni
- * URL ni topic : ils envoient des RobotCommand.
+ * Les appelants (gateway WebSocket, MissionsService) ne connaissent pas les
+ * topics : ils envoient des RobotCommand.
  */
 import { Injectable, Logger } from '@nestjs/common';
 import { RobotsService } from '../robots/robots.service';
@@ -15,7 +13,6 @@ import type { RobotEntity } from '../robots/robot.entity';
 import { AGENT_IDS, type AgentId, type LinkResult, type RobotCommand } from './robot-command';
 import { commandToMessages, missionCommandMessages, normalizeMissionCommand, type MqttMessage } from './mqtt-topics';
 import { MqttClientService } from './mqtt-client.service';
-import { sendViaHttpBridge } from './http-bridge.transport';
 import { UgvStartGate } from './ugv-start-gate';
 
 /** Commandes réservées à l'UGV (Mode Manager, téléop). */
@@ -37,8 +34,8 @@ export class RobotLinkService {
   ) {}
 
   /** Le robot a-t-il un moyen d'être commandé ? */
-  hasLink(robot: Pick<RobotEntity, 'mqttFleet' | 'bridgeUrl'> | null | undefined): boolean {
-    return !!(robot?.mqttFleet || robot?.bridgeUrl);
+  hasLink(robot: Pick<RobotEntity, 'mqttFleet'> | null | undefined): boolean {
+    return !!robot?.mqttFleet;
   }
 
   async send(robotId: string, cmd: RobotCommand): Promise<LinkResult> {
@@ -48,13 +45,7 @@ export class RobotLinkService {
 
   async sendToRobot(robot: RobotEntity, cmd: RobotCommand): Promise<LinkResult> {
     if (robot.mqttFleet) return this.sendMqtt(robot.mqttFleet, robotAgent(robot), cmd);
-    if (robot.bridgeUrl) return sendViaHttpBridge(robot.bridgeUrl, cmd);
     return { ok: false, error: 'bridge_unavailable' };
-  }
-
-  /** Envoi direct à une URL de bridge (planificateur legacy : orchestratorUrl). */
-  sendToBridgeUrl(bridgeUrl: string, cmd: RobotCommand): Promise<LinkResult> {
-    return sendViaHttpBridge(bridgeUrl, cmd);
   }
 
   /**

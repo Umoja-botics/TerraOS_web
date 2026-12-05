@@ -22,19 +22,12 @@ Auth : `Authorization: Bearer <JWT>` sur toutes les routes sauf `@Public()`.
 | GET | `/robots` | VIEWER | Liste tous les robots |
 | GET | `/robots/:id` | VIEWER | Détail robot |
 | POST | `/robots` | ADMIN | Créer un robot |
-| PATCH | `/robots/:id` | ADMIN | Modifier nom/type/bridgeUrl/description |
+| PATCH | `/robots/:id` | ADMIN | Modifier nom/type/mqttFleet/mqttAgent/description |
 | DELETE | `/robots/:id` | ADMIN | Supprimer |
 
-### Ingest télémétrie (bridge → api, `@Public`)
+### Télémétrie robot
 
-| Méthode | Route | Description |
-|---|---|---|
-| POST | `/robots/:id/telemetry` | GPS + IMU + vitesse |
-| POST | `/robots/:id/telemetry/status` | Mode + batterie + connected |
-| POST | `/robots/:id/telemetry/health` | SafetyLevel + faults[] |
-| POST | `/robots/:id/telemetry/mission` | État mission + waypoints |
-| POST | `/robots/:id/telemetry/event` | Événement ponctuel |
-| POST | `/robots/:id/agents/:agentId/status` | Status agent (brouette, drone) |
+Pas de route HTTP : la télémétrie, les rapports de mission et les commandes passent par MQTT (contrat `terra/{fleet}/…`, voir [robot-link.md](robot-link.md)).
 
 ---
 
@@ -91,7 +84,6 @@ Auth : `Authorization: Bearer <JWT>` sur toutes les routes sauf `@Public()`.
 | GET | `/reports` | VIEWER | Liste (filtre `?missionId=`) |
 | GET | `/reports/:id` | VIEWER | Détail complet (trace GPS, événements, faults) |
 | DELETE | `/reports/:id` | OPERATOR | Supprimer |
-| POST | `/robots/:id/reports` | Public | Ingest bridge post-mission |
 
 ---
 
@@ -142,8 +134,8 @@ Room par robot : `robot:{uuid}`
 | `robot:mode_request` | `{ robotId, type }` | → bridge mode/request |
 | `robot:set_mode` | `{ robotId, mode }` | → bridge mode/set |
 | `robot:mission_command` | `{ robotId, agentId, command }` | → bridge mission/command |
-| `robot:orchestration_load` | `{ robotId, profile }` | → bridge orchestration/load |
-| `robot:orchestration_command` | `{ robotId, command }` | → bridge orchestration/command |
+| `robot:orchestration_load` | `{ robotId, profile }` | → MQTT `mission/ugv` |
+| `robot:orchestration_command` | `{ robotId, command }` | → MQTT `commands/ugv/mission/command` |
 
 ### Serveur → Client
 

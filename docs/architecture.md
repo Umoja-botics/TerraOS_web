@@ -1,5 +1,7 @@
 # TerraOS — Architecture
 
+> **Mise à jour :** le bridge HTTP `terra-bridge` (routes `/robots/:id/telemetry*`, `bridgeUrl`, `X-Robot-Token`) a été retiré. Le lien robot ⇄ API passe uniquement par MQTT (`terra/{fleet}/…`), voir [robot-link.md](robot-link.md). Les diagrammes qui mentionnent le bridge décrivent l'ancien chemin.
+
 ## Vue d'ensemble
 
 TerraOS est une plateforme Ground Control Station (GCS) pour robots autonomes outdoor, développée par UMOJA Robotics. Elle repose sur une architecture **3 tiers** distribuée.

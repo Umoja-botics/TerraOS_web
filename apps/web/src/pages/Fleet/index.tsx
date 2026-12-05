@@ -10,7 +10,6 @@ import type { Robot } from '@terra-os/types';
 interface EditState {
   name: string;
   type: string;
-  bridgeUrl: string;
   mqttFleet: string;
   description: string;
 }
@@ -21,7 +20,6 @@ function EditRow({ robot, onClose }: { robot: Robot; onClose: () => void }) {
   const [form, setForm] = useState<EditState>({
     name:        robot.name,
     type:        robot.type,
-    bridgeUrl:   robot.bridgeUrl ?? '',
     mqttFleet:   robot.mqttFleet ?? '',
     description: robot.description ?? '',
   });
@@ -32,7 +30,7 @@ function EditRow({ robot, onClose }: { robot: Robot; onClose: () => void }) {
   const handleSave = () => {
     updateRobot.mutate(
       {
-        id: robot.id, ...form, bridgeUrl: form.bridgeUrl || undefined,
+        id: robot.id, ...form,
         ...mqttLinkFields(form.mqttFleet, form.type),
       },
       { onSuccess: onClose },
@@ -55,7 +53,6 @@ function EditRow({ robot, onClose }: { robot: Robot; onClose: () => void }) {
             ['name',        'Nom',         'text', 'Faucon #1'],
             ['type',        'Type',        'text', 'ugv / drone'],
             ['mqttFleet',   'Flotte MQTT', 'text', 'terra_1'],
-            ['bridgeUrl',   'Bridge URL (legacy)', 'url', 'http://robot-ip:8100'],
             ['description', 'Description', 'text', 'Note libre…'],
           ] as [keyof EditState, string, string, string][]).map(([key, label, type, placeholder]) => (
             <div key={key}>

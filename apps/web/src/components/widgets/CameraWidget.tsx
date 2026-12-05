@@ -4,23 +4,15 @@ import { VideoIcon, XIcon } from '@/components/icons';
 type CamStatus = 'NO_SIGNAL' | 'CONNECTING' | 'LIVE' | 'STALE';
 
 interface Props {
-  bridgeUrl: string | null;
   simulated?: boolean;
 }
 
-export function CameraWidget({ bridgeUrl, simulated = false }: Props) {
-  const defaultUrl = bridgeUrl && !simulated
-    ? (() => {
-        try {
-          const u = new URL(bridgeUrl);
-          return `${u.protocol}//${u.hostname}:8080/stream?topic=/camera/image`;
-        } catch { return ''; }
-      })()
-    : '';
-  const [mjpegUrl, setMjpegUrl]   = useState(defaultUrl);
-  const [inputUrl, setInputUrl]   = useState(defaultUrl);
-  const [status, setStatus]       = useState<CamStatus>(defaultUrl ? 'CONNECTING' : 'NO_SIGNAL');
-  const [active, setActive]       = useState(!!defaultUrl);
+/** Flux MJPEG saisi par l'opérateur (ex. web_video_server du robot). */
+export function CameraWidget({ simulated = false }: Props) {
+  const [mjpegUrl, setMjpegUrl]   = useState('');
+  const [inputUrl, setInputUrl]   = useState('');
+  const [status, setStatus]       = useState<CamStatus>('NO_SIGNAL');
+  const [active, setActive]       = useState(false);
   const staleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const resetStaleTimer = () => {

@@ -1,8 +1,8 @@
 /**
  * Contrat MQTT Terra — télémétrie robot → actions d'ingestion (logique pure).
  *
- * Reprend les traductions de apps/bridge/mqtt_transport.py (UGV, système,
- * mission) et de docker/agent_bridge.py (agents drone/brouette, ENU → GPS).
+ * Reprend les traductions des anciens bridges HTTP (UGV, système, mission ;
+ * agents drone/brouette, ENU → GPS).
  *
  * Flux communs à tous les agents (UGV, drone, brouette) — mêmes payloads :
  *   telemetry/{agent}/imu|odom|battery|path|event, telemetry/{drone|brouette}/mode|health

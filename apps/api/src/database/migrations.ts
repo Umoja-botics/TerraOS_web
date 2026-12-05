@@ -8,8 +8,10 @@
  */
 import { InitialSchema1717100000000 } from '../migrations/1717100000000-InitialSchema';
 import { AddIsSimulatedToRobot1717200000000 } from '../migrations/1717200000000-AddIsSimulatedToRobot';
+import { AddApiTokenToRobot1733270400000 } from '../migrations/1733270400000-AddApiTokenToRobot';
 
 export const MIGRATIONS = [
   InitialSchema1717100000000,
   AddIsSimulatedToRobot1717200000000,
+  AddApiTokenToRobot1733270400000,
 ];

@@ -60,7 +60,7 @@ except ImportError:
     HAS_ROS = False
     Node = object  # type: ignore[misc, assignment]
 
-from config import API_URL, ROBOT_ID
+from config import API_URL, ROBOT_ID, api_headers
 
 GPS_INTERVAL_S = 2.0
 GPS_MIN_DIST_M = 0.3
@@ -248,7 +248,7 @@ class TerraRosNode(Node if HAS_ROS else object):  # type: ignore[misc]
         self._t_drone       : float = _now  # 200 ms
 
         # ── HTTP client (synchronous, runs in ROS spin thread) ─────────
-        self._http = httpx.Client(base_url=API_URL, timeout=2.0)
+        self._http = httpx.Client(base_url=API_URL, timeout=2.0, headers=api_headers())
 
         if not HAS_ROS:
             return  # mock mode

@@ -41,6 +41,9 @@ services:
       PORT: "4000"
       WEB_URL: http://localhost:8080
       DEMO_MODE: "true"
+      # Token partagé simulateurs → API, accepté seulement en DEMO_MODE et
+      # seulement pour les robots simulés. Valeur forte obligatoire sur VPS public.
+      SIM_ROBOT_TOKEN: ${SIM_ROBOT_TOKEN:-demo-sim-token-change-me}
       SCENARIO_PLAYER_URL: http://scenario-player:8300
       SIM_UGV_URL: http://sim-ugv:8200
       SIM_CART_URL: http://sim-cart:8201
@@ -66,6 +69,7 @@ services:
       ROBOT_ID: "00000000-0000-0000-0000-000000000001"
       BRIDGE_PORT: "8200"
       TERRA_API_URL: http://api:4000
+      SIM_ROBOT_TOKEN: ${SIM_ROBOT_TOKEN:-demo-sim-token-change-me}
       SIM_AUTO_HEALTH: "false"
     command: ["uvicorn", "sim_bridge:app", "--host", "0.0.0.0", "--port", "8200"]
 
@@ -77,6 +81,7 @@ services:
       ROBOT_ID: "00000000-0000-0000-0000-000000000004"
       BRIDGE_PORT: "8201"
       TERRA_API_URL: http://api:4000
+      SIM_ROBOT_TOKEN: ${SIM_ROBOT_TOKEN:-demo-sim-token-change-me}
       SIM_AUTO_HEALTH: "false"
     command: ["uvicorn", "sim_bridge:app", "--host", "0.0.0.0", "--port", "8201"]
 
@@ -88,6 +93,7 @@ services:
       ROBOT_ID: "00000000-0000-0000-0000-000000000005"
       BRIDGE_PORT: "8202"
       TERRA_API_URL: http://api:4000
+      SIM_ROBOT_TOKEN: ${SIM_ROBOT_TOKEN:-demo-sim-token-change-me}
       SIM_AUTO_HEALTH: "false"
     command: ["uvicorn", "sim_bridge:app", "--host", "0.0.0.0", "--port", "8202"]
 
@@ -96,6 +102,7 @@ services:
     depends_on: [api, sim-ugv, sim-cart, sim-drone]
     environment:
       TERRA_API_URL: http://api:4000
+      SIM_ROBOT_TOKEN: ${SIM_ROBOT_TOKEN:-demo-sim-token-change-me}
       SCENARIO_FILE: scenarios/demo_agri.yaml
       PLAYER_PORT: "8300"
       SIM_UGV_URL: http://sim-ugv:8200

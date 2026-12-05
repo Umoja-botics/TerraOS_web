@@ -26,6 +26,8 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s [PLAYER] %(message)s
 log = logging.getLogger("scenario_player")
 
 API_URL        = os.environ.get("TERRA_API_URL", "http://localhost:4000")
+# Accepté par terra-api uniquement en DEMO_MODE, pour les robots simulés.
+SIM_ROBOT_TOKEN = os.environ.get("SIM_ROBOT_TOKEN", "")
 SCENARIO_FILE  = os.environ.get("SCENARIO_FILE", "scenarios/demo_agri.yaml")
 PORT           = int(os.environ.get("PORT") or os.environ.get("PLAYER_PORT", "8300"))
 SPEED          = float(os.environ.get("SCENARIO_SPEED", "1.0"))   # ×N for fast demos/tests
@@ -187,8 +189,11 @@ class HttpIO:
         self._post(f"{self.api_url}/api/v1/demo/scenario/complete", {})
 
     def _post(self, url: str, body: dict) -> None:
+        # Token seulement vers terra-api (pas vers les simulateurs).
+        headers = ({"X-Robot-Token": SIM_ROBOT_TOKEN}
+                   if SIM_ROBOT_TOKEN and url.startswith(self.api_url) else {})
         try:
-            httpx.post(url, json=body, timeout=3.0)
+            httpx.post(url, json=body, timeout=3.0, headers=headers)
         except Exception as exc:  # noqa: BLE001
             log.warning("POST %s failed: %s", url, exc)
 

@@ -11,6 +11,16 @@ export interface Robot {
   config: Record<string, unknown>;
   /** True for demo simulators (no physical hardware). Drives UI badges. */
   isSimulated: boolean;
+  /** Date ISO de génération du token robot → API ; null = aucun token. */
+  apiTokenSetAt: string | null;
+}
+
+/** Réponse de POST /robots/:id/token — le token n'est jamais renvoyé ailleurs. */
+export interface RobotTokenResponse {
+  robotId: string;
+  token: string;
+  header: string;
+  setAt: string;
 }
 
 export interface CreateRobotDto {

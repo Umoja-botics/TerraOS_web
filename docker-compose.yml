@@ -51,6 +51,9 @@ services:
       # Explicitly off → no simulated robots, no demo accounts (overrides any
       # stray .env the image might carry).
       DEMO_MODE: "false"
+      # Token robot → API (X-Robot-Token). "optional" = transition : robots sans
+      # token encore acceptés. Repasser à "required" dès que tous ont un token.
+      ROBOT_AUTH: ${ROBOT_AUTH:-required}
     ports:
       - "4000:4000"          # real robot bridges push telemetry here
 

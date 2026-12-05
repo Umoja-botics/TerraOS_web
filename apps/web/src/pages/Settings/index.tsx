@@ -3,9 +3,10 @@ import axios from 'axios';
 import { useAuth } from '@/hooks/useAuth';
 import {
   useChangeOwnPassword, useCreateRobot, useRobots, useUpdateRobot, useDeleteRobot,
+  useRotateRobotToken, useRevokeRobotToken,
 } from '@/hooks/useApi';
 import { Role } from '@terra-os/types';
-import type { Robot } from '@terra-os/types';
+import type { Robot, RobotTokenResponse } from '@terra-os/types';
 
 const INPUT_CLASS =
   'w-full bg-gray-800 border border-gray-700 rounded-md px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-brand-500';
@@ -157,7 +158,85 @@ function RobotRegistrationForm({ onSuccess }: { onSuccess: () => void }) {
   );
 }
 
-function RobotRow({ robot }: { robot: Robot }) {
+/**
+ * Token robot → API. Le token clair n'est affiché qu'une fois, juste après la
+ * génération : l'API n'en garde que le hash.
+ */
+function RobotTokenPanel({ robot }: { robot: Robot }) {
+  const rotate = useRotateRobotToken();
+  const revoke = useRevokeRobotToken();
+  const [issued, setIssued] = useState<RobotTokenResponse | null>(null);
+  const [copied, setCopied] = useState(false);
+  const hasToken = !!robot.apiTokenSetAt;
+
+  const handleRotate = () => {
+    if (hasToken && !confirm(`Remplacer le token de "${robot.name}" ? L'ancien cessera de fonctionner immédiatement.`)) return;
+    setCopied(false);
+    rotate.mutate(robot.id, { onSuccess: setIssued });
+  };
+
+  const handleRevoke = () => {
+    if (!confirm(`Révoquer le token de "${robot.name}" ? Le robot ne pourra plus envoyer de télémétrie.`)) return;
+    setIssued(null);
+    revoke.mutate(robot.id);
+  };
+
+  const copy = async () => {
+    if (!issued) return;
+    await navigator.clipboard.writeText(issued.token);
+    setCopied(true);
+  };
+
+  return (
+    <div className="border-t border-gray-800 pt-3 space-y-2">
+      <div className="flex items-center justify-between gap-2">
+        <div className="text-xs">
+          <span className="text-gray-500">Token API : </span>
+          {hasToken ? (
+            <span className="text-green-400">configuré le {new Date(robot.apiTokenSetAt as string).toLocaleString()}</span>
+          ) : (
+            <span className="text-amber-400">aucun — télémétrie refusée (sauf ROBOT_AUTH=optional)</span>
+          )}
+        </div>
+        <div className="flex gap-2 shrink-0">
+          <button onClick={handleRotate} disabled={rotate.isPending}
+            className="text-xs px-3 py-1 border border-gray-700 text-gray-300 rounded-md hover:bg-gray-800 disabled:opacity-40">
+            {hasToken ? 'Régénérer' : 'Générer un token'}
+          </button>
+          {hasToken && (
+            <button onClick={handleRevoke} disabled={revoke.isPending}
+              className="text-xs px-3 py-1 border border-red-800/50 text-red-400 rounded-md hover:bg-red-900/20 disabled:opacity-40">
+              Révoquer
+            </button>
+          )}
+        </div>
+      </div>
+
+      {(rotate.error || revoke.error) && <p className="text-xs text-red-400">Erreur — rôle ADMIN requis</p>}
+
+      {issued && (
+        <div className="space-y-2 bg-amber-900/10 border border-amber-800/60 rounded p-2">
+          <p className="text-xs text-amber-300">
+            Copiez ce token maintenant : il ne sera plus jamais affiché.
+          </p>
+          <div className="flex gap-2">
+            <code className="flex-1 text-[11px] font-mono text-gray-100 bg-gray-900 rounded px-2 py-1 break-all select-all">
+              {issued.token}
+            </code>
+            <button onClick={copy} className="text-xs px-3 py-1 border border-gray-700 text-gray-300 rounded-md hover:bg-gray-800">
+              {copied ? 'Copié' : 'Copier'}
+            </button>
+          </div>
+          <p className="text-[11px] text-gray-500 font-mono">
+            Sur le robot : ROBOT_TOKEN=&lt;token&gt; (en-tête {issued.header})
+          </p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
   const updateRobot = useUpdateRobot();
   const deleteRobot = useDeleteRobot();
   const [open, setOpen] = useState(false);
@@ -257,6 +336,8 @@ function RobotRow({ robot }: { robot: Robot }) {
           </div>
         </div>
       )}
+
+      {isAdmin && <RobotTokenPanel robot={robot} />}
     </div>
   );
 }
@@ -301,7 +382,7 @@ export function SettingsPage() {
 
         {robots.length > 0 ? (
           <div className="space-y-2">
-            {robots.map((robot) => <RobotRow key={robot.id} robot={robot} />)}
+            {robots.map((robot) => <RobotRow key={robot.id} robot={robot} isAdmin={isAdmin} />)}
           </div>
         ) : (
           <p className="text-xs text-gray-600 card text-center py-6">Aucun robot enregistré.</p>

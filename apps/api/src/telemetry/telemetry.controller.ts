@@ -1,36 +1,26 @@
 import { Body, Controller, Param, Post } from '@nestjs/common';
 import { ApiTags, ApiOperation } from '@nestjs/swagger';
 import { TelemetryGateway } from './telemetry.gateway';
+import { TelemetryIngestService } from './telemetry-ingest.service';
 import { RobotAuth } from '../robots/auth/robot-auth.decorator';
-import { MissionsService } from '../missions/missions.service';
-import { RobotsService } from '../robots/robots.service';
-import { RobotStatus } from '@terra-os/types';
 import type {
   RobotTelemetryEvent,
   RobotStatusEvent,
   SystemHealthEvent,
   RobotEventPayload,
-  MissionUpdateEvent,
   OrchestrationStatus,
-  AgentStatusEvent,
 } from '@terra-os/types';
 
 @ApiTags('telemetry')
 @Controller('robots/:id/telemetry')
 export class TelemetryController {
-  constructor(
-    private gateway: TelemetryGateway,
-    private missionsService: MissionsService,
-    private robotsService: RobotsService,
-  ) {}
+  constructor(private ingest: TelemetryIngestService) {}
 
   @RobotAuth()
   @Post('status')
   @ApiOperation({ summary: 'Bridge pushes robot status' })
   pushStatus(@Param('id') robotId: string, @Body() body: Omit<RobotStatusEvent, 'robotId'>) {
-    this.gateway.broadcastStatus({ robotId, ...body });
-    const dbStatus = body.connected === false ? RobotStatus.OFFLINE : RobotStatus.ONLINE;
-    void this.robotsService.updateLastSeen(robotId, dbStatus).catch(() => undefined);
+    this.ingest.status(robotId, body);
     return { ok: true };
   }
 
@@ -38,7 +28,7 @@ export class TelemetryController {
   @Post()
   @ApiOperation({ summary: 'Bridge pushes telemetry data' })
   pushTelemetry(@Param('id') robotId: string, @Body() body: Omit<RobotTelemetryEvent, 'robotId'>) {
-    this.gateway.broadcastTelemetry({ robotId, ...body });
+    this.ingest.telemetry(robotId, body);
     return { ok: true };
   }
 
@@ -46,7 +36,7 @@ export class TelemetryController {
   @Post('health')
   @ApiOperation({ summary: 'Bridge pushes system health' })
   pushHealth(@Param('id') robotId: string, @Body() body: Omit<SystemHealthEvent, 'robotId'>) {
-    this.gateway.broadcastHealth({ robotId, ...body });
+    this.ingest.health(robotId, body);
     return { ok: true };
   }
 
@@ -54,7 +44,7 @@ export class TelemetryController {
   @Post('event')
   @ApiOperation({ summary: 'Bridge pushes robot event' })
   pushEvent(@Param('id') robotId: string, @Body() body: Omit<RobotEventPayload, 'robotId'>) {
-    this.gateway.broadcastEvent({ robotId, ...body });
+    this.ingest.event(robotId, body);
     return { ok: true };
   }
 
@@ -62,18 +52,7 @@ export class TelemetryController {
   @Post('mission')
   @ApiOperation({ summary: 'Bridge pushes mission update' })
   async pushMission(@Param('id') robotId: string, @Body() body: Record<string, unknown>) {
-    const mission = {
-      robotId,
-      missionId: String(body['missionId'] ?? body['mission_id'] ?? ''),
-      state: String(body['state'] ?? 'IDLE'),
-      currentWp: toNumber(body['currentWp'] ?? body['current_wp'], 0),
-      totalWp: toNumber(body['totalWp'] ?? body['total_wp'], 0),
-      navMode: String(body['navMode'] ?? body['nav_mode'] ?? ''),
-      error: String(body['error'] ?? ''),
-    } satisfies MissionUpdateEvent;
-
-    this.gateway.broadcastMissionUpdate(mission);
-    await this.missionsService.syncFromMissionStatus(robotId, mission).catch(() => undefined);
+    await this.ingest.mission(robotId, body);
     return { ok: true };
   }
 }
@@ -83,7 +62,7 @@ export class TelemetryController {
 @ApiTags('telemetry')
 @Controller('robots/:robotId/agents')
 export class AgentsController {
-  constructor(private gateway: TelemetryGateway) {}
+  constructor(private ingest: TelemetryIngestService) {}
 
   @RobotAuth()
   @Post(':agentId/status')
@@ -93,21 +72,7 @@ export class AgentsController {
     @Param('agentId') agentId: string,
     @Body() body: Record<string, unknown>,
   ) {
-    const currentWp = toNumber(body['currentWp'] ?? body['current_wp'], 0);
-    const totalWp = toNumber(body['totalWp'] ?? body['total_wp'], 0);
-    const rawProgress = body['progress'];
-    const progress = rawProgress !== undefined
-      ? toNumber(rawProgress, 0)
-      : totalWp > 0 ? Math.round((currentWp / totalWp) * 100) : 0;
-
-    this.gateway.broadcastAgentStatus({
-      robotId,
-      agentId: agentId as AgentStatusEvent['agentId'],
-      state: String(body['state'] ?? 'IDLE') as AgentStatusEvent['state'],
-      currentWp,
-      totalWp,
-      progress,
-    });
+    this.ingest.agentStatus(robotId, agentId, body);
     return { ok: true };
   }
 }
@@ -128,9 +93,4 @@ export class OrchestrationController {
     this.gateway.broadcastOrchestration(body);
     return { ok: true };
   }
-}
-
-function toNumber(value: unknown, fallback: number): number {
-  const n = Number(value);
-  return Number.isFinite(n) ? n : fallback;
 }

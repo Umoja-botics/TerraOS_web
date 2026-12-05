@@ -10,10 +10,12 @@ import { InitialSchema1717100000000 } from '../migrations/1717100000000-InitialS
 import { AddIsSimulatedToRobot1717200000000 } from '../migrations/1717200000000-AddIsSimulatedToRobot';
 import { AddApiTokenToRobot1733270400000 } from '../migrations/1733270400000-AddApiTokenToRobot';
 import { AddTokenVersionToUser1733356800000 } from '../migrations/1733356800000-AddTokenVersionToUser';
+import { AddMqttLinkToRobot1733443200000 } from '../migrations/1733443200000-AddMqttLinkToRobot';
 
 export const MIGRATIONS = [
   InitialSchema1717100000000,
   AddIsSimulatedToRobot1717200000000,
   AddApiTokenToRobot1733270400000,
   AddTokenVersionToUser1733356800000,
+  AddMqttLinkToRobot1733443200000,
 ];

@@ -1,5 +1,5 @@
 import { Column, Entity, PrimaryGeneratedColumn, UpdateDateColumn } from 'typeorm';
-import { RobotStatus } from '@terra-os/types';
+import { RobotStatus, type RobotAgentId } from '@terra-os/types';
 
 @Entity('robots')
 export class RobotEntity {
@@ -17,6 +17,14 @@ export class RobotEntity {
 
   @Column({ type: 'text', nullable: true })
   bridgeUrl: string | null;
+
+  // Lien MQTT natif : espace terra/{mqttFleet}/… (prioritaire sur bridgeUrl).
+  @Column({ type: 'varchar', length: 64, nullable: true })
+  mqttFleet: string | null;
+
+  // Agent porté par ce robot dans la flotte : ugv | drone | brouette (null = ugv).
+  @Column({ type: 'varchar', length: 16, nullable: true })
+  mqttAgent: RobotAgentId | null;
 
   @Column({ type: 'text', nullable: true })
   description: string | null;

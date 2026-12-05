@@ -56,7 +56,8 @@ Backend NestJS. Orchestre l'ensemble : auth JWT, RBAC, persistance DB, gateway W
 | `missions` | Cycle de vie mission (IDLE→RUNNING→COMPLETED) |
 | `paths` | Bibliothèque YAML paths |
 | `reports` | Stockage rapports post-mission |
-| `telemetry` | Gateway Socket.IO + ingest HTTP bridge |
+| `telemetry` | Gateway Socket.IO + ingestion télémétrie (HTTP bridge legacy et MQTT) |
+| `robot-link` | Transport des commandes API → robot : MQTT natif (contrat `terra/{fleet}/…`) ou bridge HTTP legacy — voir [robot-link.md](robot-link.md) |
 | `plugins` | Module loader dynamique |
 
 ---

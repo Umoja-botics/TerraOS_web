@@ -25,7 +25,7 @@ import type {
   MissionAgentCommand,
 } from '@terra-os/types';
 import { Role } from '@terra-os/types';
-import { RobotsService } from '../robots/robots.service';
+import { RobotLinkService } from '../robot-link/robot-link.service';
 import { UsersService } from '../users/users.service';
 import { checkWebOrigin } from '../config/cors';
 
@@ -50,7 +50,7 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
   private readonly agentWaypoints = new Map<string, number>();
 
   constructor(
-    private robotsService: RobotsService,
+    private link: RobotLinkService,
     private jwtService: JwtService,
     private usersService: UsersService,
   ) {}
@@ -94,8 +94,6 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('robot:teleop')
   async handleTeleop(@MessageBody() cmd: JoystickCommand, @ConnectedSocket() client: Socket) {
     if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
-    const base = await this.getBridgeBase(cmd.robotId);
-    if (!base) return { ok: false, error: 'bridge_unavailable' };
     const linear = Number(cmd.linear);
     const angular = Number(cmd.angular);
     if (!Number.isFinite(linear) || !Number.isFinite(angular)) {
@@ -104,20 +102,18 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     }
     const zeroVelocity = Math.abs(linear) < 1e-6 && Math.abs(angular) < 1e-6;
     if (!zeroVelocity && this.isTeleopBlocked(cmd.robotId)) return { ok: false, error: 'teleop_blocked' };
-    return this.postToBridge(base, '/commands/teleop', { linear, angular });
+    return this.link.send(cmd.robotId, { kind: 'teleop', linear, angular });
   }
 
   @SubscribeMessage('robot:estop')
   async handleEstop(@MessageBody() cmd: EstopCommand, @ConnectedSocket() client: Socket) {
     if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
-    const base = await this.getBridgeBase(cmd.robotId);
-    if (!base) return { ok: false, error: 'bridge_unavailable' };
-    const result = await this.postToBridge(base, '/commands/estop', { active: cmd.active });
+    const result = await this.link.send(cmd.robotId, { kind: 'estop', active: cmd.active });
     if (cmd.active || !result.ok) return result;
     // Terra verrouille l'ESTOP : relâcher ne suffit pas, il faut un ACKNOWLEDGE.
     // Le clic RELEASE est un geste opérateur explicite → il acquitte. Le Mode
     // Manager le refuse si une autre cause persiste (bouton physique, ERROR).
-    const ack = await this.postToBridge(base, '/commands/acknowledge', {});
+    const ack = await this.link.send(cmd.robotId, { kind: 'acknowledge' });
     if (!ack.ok) this.logger.warn(`[estop] acknowledge non transmis (${cmd.robotId}): ${ack.error}`);
     return { ...result, acknowledge: ack };
   }
@@ -125,9 +121,7 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
   @SubscribeMessage('robot:acknowledge')
   async handleAcknowledge(@MessageBody() cmd: { robotId: string }, @ConnectedSocket() client: Socket) {
     if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
-    const base = await this.getBridgeBase(cmd.robotId);
-    if (!base) return { ok: false, error: 'bridge_unavailable' };
-    return this.postToBridge(base, '/commands/acknowledge', {});
+    return this.link.send(cmd.robotId, { kind: 'acknowledge' });
   }
 
   @SubscribeMessage('robot:mode_request')
@@ -136,28 +130,19 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     if (cmd.type === 'REQUEST_TELEOP' && this.isTeleopRequestBlocked(cmd.robotId)) {
       return { ok: false, error: 'teleop_blocked' };
     }
-    const base = await this.getBridgeBase(cmd.robotId);
-    if (!base) return { ok: false, error: 'bridge_unavailable' };
-    return this.postToBridge(base, '/commands/mode', { type: cmd.type });
+    return this.link.send(cmd.robotId, { kind: 'mode_request', type: cmd.type });
   }
 
   @SubscribeMessage('robot:set_mode')
   async handleSetMode(@MessageBody() cmd: { robotId: string; mode: string }, @ConnectedSocket() client: Socket) {
     if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
-    const base = await this.getBridgeBase(cmd.robotId);
-    if (!base) return { ok: false, error: 'bridge_unavailable' };
-    return this.postToBridge(base, '/commands/set_mode', { mode: cmd.mode });
+    return this.link.send(cmd.robotId, { kind: 'set_mode', mode: cmd.mode });
   }
 
   @SubscribeMessage('robot:mission_command')
   async handleMissionCommand(@MessageBody() cmd: MissionAgentCommand, @ConnectedSocket() client: Socket) {
     if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
-    const base = await this.getBridgeBase(cmd.robotId);
-    if (!base) return { ok: false, error: 'bridge_unavailable' };
-    return this.postToBridge(base, '/commands/mission/command', {
-      agent_id: cmd.agentId,
-      command: cmd.command,
-    });
+    return this.link.send(cmd.robotId, { kind: 'mission_command', agentId: cmd.agentId, command: cmd.command });
   }
 
   @SubscribeMessage('robot:orchestration_load')
@@ -166,13 +151,7 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     @ConnectedSocket() client: Socket,
   ) {
     if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
-    const base = await this.getBridgeBase(cmd.robotId);
-    if (!base) return { ok: false, error: 'bridge_unavailable' };
-    return this.postToBridge(base, '/commands/orchestration/load', {
-      mission_id: cmd.profile['mission_id'] ?? 'live',
-      name: cmd.profile['name'] ?? 'Live Mission',
-      agents: cmd.profile['agents'] ?? [],
-    });
+    return this.link.send(cmd.robotId, { kind: 'orchestration_load', profile: cmd.profile });
   }
 
   @SubscribeMessage('robot:orchestration_command')
@@ -181,9 +160,7 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     @ConnectedSocket() client: Socket,
   ) {
     if (!(await this.canCommand(client))) return { ok: false, error: 'forbidden' };
-    const base = await this.getBridgeBase(cmd.robotId);
-    if (!base) return { ok: false, error: 'bridge_unavailable' };
-    return this.postToBridge(base, '/commands/orchestration/command', { command: cmd.command });
+    return this.link.send(cmd.robotId, { kind: 'orchestration_command', command: cmd.command });
   }
 
   // ── Broadcast helpers ──────────────────────────────────────────────────────
@@ -248,16 +225,6 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
   }
 
   // ── Private helpers ────────────────────────────────────────────────────────
-
-  private async getBridgeBase(robotId: string): Promise<string | null> {
-    try {
-      const robot = await this.robotsService.findById(robotId);
-      if (!robot.bridgeUrl) return null;
-      return robot.bridgeUrl.replace('://localhost', '://127.0.0.1').replace(/\/+$/, '');
-    } catch {
-      return null;
-    }
-  }
 
   private emitMissionEvents(event: MissionUpdateEvent, previousState: string | undefined) {
     const state = String(event.state).toUpperCase();
@@ -391,35 +358,6 @@ export class TelemetryGateway implements OnGatewayConnection, OnGatewayDisconnec
     const missionActive = missionState === 'RUNNING' || missionState === 'STANDBY';
     const estop = mode === 'ESTOP' || mode === 'EMERGENCY_STOP';
     return estop || missionActive;
-  }
-
-  private async postToBridge(
-    base: string,
-    path: string,
-    body: object,
-  ): Promise<{ ok: boolean; error?: string; bridge?: unknown }> {
-    try {
-      const res = await fetch(`${base}${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      const raw = await res.text();
-      let bridge: unknown = raw;
-      try {
-        bridge = raw ? JSON.parse(raw) : undefined;
-      } catch {
-        // Keep raw text for diagnostics.
-      }
-      if (!res.ok) {
-        this.logger.warn(`Bridge ${path} returned ${res.status}`);
-        return { ok: false, error: `bridge_${res.status}`, bridge };
-      }
-      return { ok: true, bridge };
-    } catch (err) {
-      this.logger.warn(`Bridge ${path} failed: ${String(err)}`);
-      return { ok: false, error: 'bridge_failed' };
-    }
   }
 
   private extractToken(client: Socket): string | null {

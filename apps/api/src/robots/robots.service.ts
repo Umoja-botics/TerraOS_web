@@ -16,6 +16,11 @@ export class RobotsService {
     return this.repo.find();
   }
 
+  /** Robots rattachés à un espace MQTT (routage de la télémétrie). */
+  findByFleet(fleet: string): Promise<RobotEntity[]> {
+    return this.repo.findBy({ mqttFleet: fleet });
+  }
+
   async findById(id: string): Promise<RobotEntity> {
     const robot = await this.repo.findOneBy({ id });
     if (!robot) throw new NotFoundException(`Robot ${id} not found`);

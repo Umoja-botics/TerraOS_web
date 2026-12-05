@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import axios from 'axios';
 import { useAuth } from '@/hooks/useAuth';
+import { mqttLinkFields, MQTT_FLEET_PATTERN } from '@/lib/robotLink';
 import {
   useChangeOwnPassword, useCreateRobot, useRobots, useUpdateRobot, useDeleteRobot,
   useRotateRobotToken, useRevokeRobotToken,
@@ -90,15 +91,19 @@ function RobotRegistrationForm({ onSuccess }: { onSuccess: () => void }) {
   const [name,        setName]        = useState('');
   const [type,        setType]        = useState('UGV');
   const [bridgeUrl,   setBridgeUrl]   = useState('');
+  const [mqttFleet,   setMqttFleet]   = useState('');
   const [description, setDescription] = useState('');
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     createRobot.mutate(
-      { name: name.trim(), type, bridgeUrl: bridgeUrl.trim() || undefined, description: description.trim() || undefined },
+      {
+        name: name.trim(), type, bridgeUrl: bridgeUrl.trim() || undefined,
+        ...mqttLinkFields(mqttFleet, type), description: description.trim() || undefined,
+      },
       {
         onSuccess: () => {
-          setName(''); setBridgeUrl(''); setDescription('');
+          setName(''); setBridgeUrl(''); setMqttFleet(''); setDescription('');
           onSuccess();
         },
       },
@@ -138,7 +143,19 @@ function RobotRegistrationForm({ onSuccess }: { onSuccess: () => void }) {
       </div>
 
       <div>
-        <label className="block text-sm text-gray-400 mb-1">Bridge URL</label>
+        <label className="block text-sm text-gray-400 mb-1">Flotte MQTT</label>
+        <input type="text" value={mqttFleet} onChange={(e) => setMqttFleet(e.target.value)}
+          pattern={MQTT_FLEET_PATTERN}
+          className="w-full bg-gray-800 border border-gray-700 rounded-md px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-brand-500 font-mono"
+          placeholder="terra_1" />
+        <p className="text-xs text-gray-600 mt-1">
+          Espace <span className="font-mono">terra/&lt;flotte&gt;/…</span> du robot (MQTT_ROBOT_ID côté Faucon).
+          Prioritaire sur la Bridge URL.
+        </p>
+      </div>
+
+      <div>
+        <label className="block text-sm text-gray-400 mb-1">Bridge URL (legacy)</label>
         <input type="url" value={bridgeUrl} onChange={(e) => setBridgeUrl(e.target.value)}
           className="w-full bg-gray-800 border border-gray-700 rounded-md px-3 py-2 text-sm text-gray-100 focus:outline-none focus:border-brand-500 font-mono"
           placeholder="http://192.168.1.50:8100" />
@@ -245,6 +262,7 @@ function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
     name:        robot.name,
     type:        robot.type,
     bridgeUrl:   robot.bridgeUrl ?? '',
+    mqttFleet:   robot.mqttFleet ?? '',
     description: robot.description ?? '',
   });
 
@@ -253,7 +271,10 @@ function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
 
   const handleSave = () => {
     updateRobot.mutate(
-      { id: robot.id, ...form, bridgeUrl: form.bridgeUrl || undefined },
+      {
+        id: robot.id, ...form, bridgeUrl: form.bridgeUrl || undefined,
+        ...mqttLinkFields(form.mqttFleet, form.type),
+      },
       { onSuccess: () => setOpen(false) },
     );
   };
@@ -270,7 +291,10 @@ function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
         <div>
           <div className="text-sm text-gray-100 font-medium">{robot.name}</div>
           <div className="text-xs text-gray-500 font-mono mt-0.5">
-            {robot.type}{robot.bridgeUrl && <> · {robot.bridgeUrl}</>}
+            {robot.type}
+            {robot.mqttFleet
+              ? <> · MQTT terra/{robot.mqttFleet}</>
+              : robot.bridgeUrl && <> · {robot.bridgeUrl}</>}
           </div>
           {robot.description && (
             <div className="text-xs text-gray-600 mt-0.5">{robot.description}</div>
@@ -299,7 +323,8 @@ function RobotRow({ robot, isAdmin }: { robot: Robot; isAdmin: boolean }) {
           <div className="grid grid-cols-2 gap-3">
             {([
               ['name',        'Nom',         'text', 'Faucon #1'],
-              ['bridgeUrl',   'Bridge URL',  'url',  'http://robot:8100'],
+              ['mqttFleet',   'Flotte MQTT', 'text', 'terra_1'],
+              ['bridgeUrl',   'Bridge URL (legacy)', 'url', 'http://robot:8100'],
               ['description', 'Description', 'text', 'Note…'],
             ] as [keyof typeof form, string, string, string][]).map(([key, label, type, placeholder]) => (
               <div key={key} className={key === 'description' ? 'col-span-2' : ''}>

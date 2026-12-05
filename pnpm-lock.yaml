@@ -60,7 +60,7 @@ importers:
         specifier: ^4.1.1
         version: 4.1.1
       mqtt:
-        specifier: ^5
+        specifier: ^5.17.0
         version: 5.17.0
       passport:
         specifier: ^0.7.0

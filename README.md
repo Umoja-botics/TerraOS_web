@@ -90,28 +90,13 @@ Le fichier `render.yaml` décrit un Web Service `terraos-api` et une base Postgr
 2. Render lit `render.yaml`, crée l’API et renseigne `DATABASE_URL` depuis la base Postgres.
 3. Au premier déploiement, renseigne :
    - `WEB_URL=https://<URL_DE_TON_FRONTEND_VERCEL>`
-   - `BRIDGE_BASE_URL=https://<URL_DU_BRIDGE>` si le bridge est exposé publiquement
+   - `MQTT_URL` (+ `MQTT_USERNAME` / `MQTT_PASSWORD`) vers un broker joignable par les robots
 
 `TYPEORM_SYNCHRONIZE=true` est activé dans le Blueprint pour créer les tables au premier déploiement. Pour une prod durable, remplace-le ensuite par des migrations et repasse cette variable à `false`.
 
-### Bridge extérieur pour Render/Vercel
+### Relier les robots
 
-Si tu veux que Vercel et Render commandent un bridge qui tourne sur ta machine, lance le bridge avec le backend Render comme API distant.
-
-1. Sur ta machine locale, dans `TerraOS_web/apps/bridge` :
-   ```bash
-   ./launch-external.sh api_url=https://terraos-api-jdxg.onrender.com mqtt=true mqtt_host=localhost
-   ```
-
-2. Dans l’API et l’application, enregistre le robot avec :
-   - `bridgeUrl = http://<IP_PUBLIQUE_OU_LOCALE>:8100`
-
-3. Si tu veux exposer le bridge sur le réseau local, utilise par exemple :
-   - `bridgeUrl = http://192.168.1.79:8100`
-
-4. Sur Render, si tu peux exposer ton bridge publiquement, définis aussi `BRIDGE_BASE_URL=https://<URL_DU_BRIDGE>`.
-
-> Important : Render ne peut pas appeler `http://localhost:8100` sur ta machine locale. Le bridge doit être accessible depuis Render via une IP ou un nom de domaine reachable.
+Les robots parlent à l'API **uniquement en MQTT** (contrat `terra/{fleet}/…`, voir [docs/robot-link.md](docs/robot-link.md)). Il n'y a plus de bridge HTTP à exposer : le robot relaie son broker local vers celui du serveur (Faucon : service `terra-cloud-link`), puis on renseigne la **Flotte MQTT** du robot dans Paramètres → Robots. Le déploiement recommandé, avec broker, comptes par flotte et TLS, est [deploy/vps](deploy/vps/README.md).
 
 Si tu dois créer le premier compte admin en production, mets temporairement `ALLOW_SEED_ADMIN=true` dans Render, appelle `POST /api/v1/seed/admin`, puis remets la variable à `false`.
 

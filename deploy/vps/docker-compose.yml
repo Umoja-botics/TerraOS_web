@@ -67,7 +67,6 @@ services:
       WEB_URL: ${WEB_URL:?définir WEB_URL}
       ALLOW_SEED_ADMIN: ${ALLOW_SEED_ADMIN:-false}
       DEMO_MODE: "false"
-      ROBOT_AUTH: ${ROBOT_AUTH:-required}
       # Lien MQTT natif (docs/robot-link.md) — broker interne, sans TLS
       MQTT_URL: mqtt://mqtt:1883
       MQTT_USERNAME: terra-api

@@ -1,5 +1,5 @@
 /**
- * START UGV différé — logique pure (reprise de apps/bridge/mqtt_transport.py).
+ * START UGV différé — logique pure (comportement hérité de l'ancien bridge HTTP).
  *
  * Après un chargement de mission, le coordinator Terra doit avoir accepté les
  * waypoints avant de recevoir START : il le signale par un statut

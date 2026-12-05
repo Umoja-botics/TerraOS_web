@@ -24,7 +24,7 @@ export class ReportsService {
     return report;
   }
 
-  /** Rapport au format d'ingestion (snake_case) : bridges HTTP et lien MQTT. */
+  /** Rapport au format d'ingestion (snake_case), produit par le lien MQTT. */
   ingest(body: Record<string, unknown>): Promise<ReportEntity> {
     return this.create({
       reportId: body['report_id'] as string,

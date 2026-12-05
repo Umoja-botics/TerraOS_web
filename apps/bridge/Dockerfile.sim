@@ -1,4 +1,4 @@
-# terra-bridge SIMULATORS + scenario player — no ROS2, pure Python.
+# TerraOS demo SIMULATORS + scenario player — no ROS2, pure Python.
 # One image, three sim roles (ROBOT_TYPE) + the player, selected by command.
 #
 # Build:  docker build -f apps/bridge/Dockerfile.sim -t terra-sim apps/bridge

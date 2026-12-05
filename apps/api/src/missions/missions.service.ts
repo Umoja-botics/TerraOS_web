@@ -2,7 +2,7 @@ import { Injectable, NotFoundException, BadRequestException, ConflictException, 
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
 import { MissionEntity } from './mission.entity';
-import { MissionStatus, type CreateMissionDto, type AgentConfig, type MissionLoadDto } from '@terra-os/types';
+import { MissionStatus, type CreateMissionDto, type AgentConfig } from '@terra-os/types';
 import { RobotsService } from '../robots/robots.service';
 import { PathsService } from '../paths/paths.service';
 import { DemoService } from '../demo/demo.service';
@@ -118,7 +118,6 @@ export class MissionsService {
       navMode:        template.navMode,
       agentsJson:     template.agentsJson,
       pathId:         template.pathId,
-      orchestratorUrl: template.orchestratorUrl,
       status:         MissionStatus.RUNNING,
       startedAt:      new Date(),
     });
@@ -332,64 +331,6 @@ export class MissionsService {
     await this.repo.save(mission);
   }
 
-  // ── Legacy planner: multi-agent via orchestrator ──────────────────
-
-  async loadMission(dto: MissionLoadDto): Promise<MissionEntity & { agentConfigs: AgentConfig[] | null }> {
-    const missionId = `mission_${Date.now()}`;
-    const name = dto.name ?? missionId;
-    const mission = this.repo.create({
-      robotId: 'orchestrator',
-      name,
-      status: MissionStatus.IDLE,
-      agentsJson: JSON.stringify(dto.agents),
-      orchestratorUrl: dto.orchestratorUrl,
-    });
-    const saved = await this.repo.save(mission);
-    const profile = { mission_id: missionId, name, agents: dto.agents };
-    await this.commandUrl(dto.orchestratorUrl, { kind: 'orchestration_load', profile });
-    return this.toResponse(saved);
-  }
-
-  async sendControl(id: string, command: string): Promise<{ ok: boolean }> {
-    const mission = await this.findEntityById(id);
-    const url = mission.orchestratorUrl;
-    if (!url) throw new BadRequestException('No orchestrator URL — use /start, /pause, /resume, /abort');
-
-    if (command === 'START') {
-      await this.assertNoActiveMission();
-      mission.status = MissionStatus.RUNNING;
-      mission.startedAt = new Date();
-      await this.repo.save(mission);
-    } else if (command === 'PAUSE') {
-      mission.status = MissionStatus.PAUSED;
-      await this.repo.save(mission);
-    } else if (command === 'RESUME') {
-      mission.status = MissionStatus.RUNNING;
-      await this.repo.save(mission);
-    } else if (command === 'CANCEL') {
-      mission.status = MissionStatus.ABORTED;
-      mission.endedAt = new Date();
-      await this.repo.save(mission);
-    }
-    await this.commandUrl(url, { kind: 'orchestration_command', command });
-    // Fallback: also send directly to UGV mission manager in case the orchestration
-    // coordinator is not running (common during development / partial stack).
-    if (command === 'CANCEL' || command === 'PAUSE' || command === 'RESUME') {
-      if (command === 'CANCEL' || command === 'PAUSE') {
-        await this.commandUrl(url, { kind: 'teleop', linear: 0, angular: 0 });
-      }
-      await this.commandUrl(url, { kind: 'mission_command', agentId: 'all', command });
-      if (command === 'CANCEL' || command === 'PAUSE') {
-        await this.commandUrl(url, { kind: 'mode_request', type: 'MISSION_UNLOCK' });
-      }
-      if (command === 'RESUME') {
-        await this.commandUrl(url, { kind: 'mode_request', type: 'MISSION_LOCK' });
-        await this.commandUrl(url, { kind: 'mode_request', type: 'REQUEST_AUTO' });
-      }
-    }
-    return { ok: true };
-  }
-
   // ── Internal helpers ──────────────────────────────────────────────
 
   private async assertNoActiveMission(): Promise<void> {
@@ -523,10 +464,5 @@ export class MissionsService {
   private async command(robot: RobotEntity, cmd: RobotCommand): Promise<void> {
     const result = await this.link.sendToRobot(robot, cmd);
     if (!result.ok) this.logger.warn(`Commande ${cmd.kind} → robot ${robot.id} non transmise : ${result.error}`);
-  }
-
-  private async commandUrl(bridgeUrl: string, cmd: RobotCommand): Promise<void> {
-    const result = await this.link.sendToBridgeUrl(bridgeUrl, cmd);
-    if (!result.ok) this.logger.warn(`Commande ${cmd.kind} → ${bridgeUrl} non transmise : ${result.error}`);
   }
 }

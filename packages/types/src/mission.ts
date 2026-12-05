@@ -83,18 +83,7 @@ export interface CreateMissionDto {
   agentConfigs: AgentConfig[];
 }
 
-// ── Legacy planner types (kept for backward compat) ────────────────
+// ── Agents et tâches ────────────────────────────────────────────────
 export type AgentId   = 'ugv' | 'brouette' | 'drone';
 export type AgentTask = 'follow_path' | 'goto_waypoint' | 'follow_waypoints' | 'inspection';
 
-export interface AgentMissionConfig {
-  id:        AgentId;
-  task:      AgentTask;
-  waypoints: { latitude: number; longitude: number }[];
-}
-
-export interface MissionLoadDto {
-  name?:             string;
-  orchestratorUrl:   string;
-  agents:            AgentMissionConfig[];
-}

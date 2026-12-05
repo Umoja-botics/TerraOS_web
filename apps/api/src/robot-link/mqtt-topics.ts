@@ -14,7 +14,7 @@
  *   commands/{drone|brouette}/mission  {"cmd": PAUSE|RESUME|CANCEL}
  *   mission/ugv                   mission unifiée → mission_bridge
  *
- * Reprend à l'identique le comportement de apps/bridge/mqtt_transport.py.
+ * Reprend à l'identique le comportement de l'ancien bridge HTTP (apps/bridge).
  */
 import type { AgentId, RobotCommand } from './robot-command';
 

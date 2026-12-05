@@ -30,16 +30,6 @@ class UpdateMissionDto {
   agentConfigs?: AgentConfigDto[];
 }
 
-class MissionControlDto {
-  @IsString() command: string;
-}
-
-class MissionLoadBodyDto {
-  @IsString() @IsOptional() name?: string;
-  @IsString() orchestratorUrl: string;
-  @IsArray() agents: unknown[];
-}
-
 @ApiTags('missions')
 @ApiBearerAuth()
 @Controller('missions')
@@ -148,13 +138,6 @@ export class MissionsController {
     return this.missionsService.abort(id);
   }
 
-  @Post('load')
-  @Roles(Role.OPERATOR, Role.ADMIN)
-  @ApiOperation({ summary: 'Legacy orchestrator load' })
-  load(@Body() dto: MissionLoadBodyDto) {
-    return this.missionsService.loadMission(dto as any);
-  }
-
   @Post(':id/agents/:agentId/pause')
   @Roles(Role.OPERATOR, Role.ADMIN)
   @ApiOperation({ summary: 'Pause a single agent without pausing the whole mission' })
@@ -174,12 +157,5 @@ export class MissionsController {
   @ApiOperation({ summary: 'Cancel a single agent individually (mission keeps running)' })
   cancelAgent(@Param('id') id: string, @Param('agentId') agentId: string) {
     return this.missionsService.cancelAgent(id, agentId);
-  }
-
-  @Post(':id/control')
-  @Roles(Role.OPERATOR, Role.ADMIN)
-  @ApiOperation({ summary: 'Legacy orchestration command' })
-  control(@Param('id') id: string, @Body() dto: MissionControlDto) {
-    return this.missionsService.sendControl(id, dto.command);
   }
 }

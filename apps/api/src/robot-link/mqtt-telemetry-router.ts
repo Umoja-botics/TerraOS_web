@@ -4,6 +4,10 @@
  * Reprend les traductions de apps/bridge/mqtt_transport.py (UGV, système,
  * mission) et de docker/agent_bridge.py (agents drone/brouette, ENU → GPS).
  *
+ * Flux communs à tous les agents (UGV, drone, brouette) — mêmes payloads :
+ *   telemetry/{agent}/imu|odom|battery|path|event, telemetry/{drone|brouette}/mode|health
+ * (l'UGV publie son mode et sa santé sur telemetry/system/*).
+ *
  * `scope` désigne les robots de la flotte concernés :
  *   'ugv'           → robot(s) dont mqttAgent est ugv (ou null)
  *   'drone'|'brouette' → robot(s) portant cet agent
@@ -17,6 +21,7 @@ export type TelemetryAction =
   | { kind: 'telemetry'; data: Record<string, unknown> }
   | { kind: 'status'; data: Record<string, unknown> }
   | { kind: 'health'; data: Record<string, unknown> }
+  | { kind: 'event'; data: Record<string, unknown> }
   | { kind: 'mission'; data: Record<string, unknown> }
   | { kind: 'agent_status'; agentId: AgentId; data: Record<string, unknown> }
   | { kind: 'datum'; lat: number; lon: number }
@@ -44,6 +49,53 @@ export function batteryFraction(v: unknown): number | null {
   return n > 1 ? n / 100 : n;
 }
 
+/**
+ * Flux de même format pour tous les agents (UGV compris).
+ * @returns null si le flux n'en fait pas partie.
+ */
+function commonStream(agent: AgentId, stream: string, payload: Record<string, unknown>): TelemetryAction | null {
+  switch (stream) {
+    case 'imu':
+      return { kind: 'telemetry', data: { imu: {
+        roll: num(payload['roll_deg']) * DEG,
+        pitch: num(payload['pitch_deg']) * DEG,
+        yaw: num(payload['yaw_deg']) * DEG,
+      } } };
+    case 'odom':
+      return { kind: 'telemetry', data: { velocity: {
+        linear: num(payload['linear_x']), angular: num(payload['angular_z']),
+      } } };
+    case 'battery':
+      return { kind: 'status', data: {
+        battery: batteryFraction(payload['percentage']), voltage: payload['voltage'], connected: true,
+      } };
+    case 'path': {
+      const points = Array.isArray(payload['points']) ? payload['points'] : [];
+      return { kind: 'telemetry', data: { path: points.filter(isLatLon) } };
+    }
+    case 'event':
+      return { kind: 'event', data: {
+        type: EVENT_TYPES.has(String(payload['type'])) ? payload['type'] : 'system',
+        msg: String(payload['msg'] ?? ''),
+        timestamp: typeof payload['timestamp'] === 'string' ? payload['timestamp'] : new Date().toISOString(),
+      } };
+  }
+  if (agent === 'ugv') return null;   // l'UGV publie mode et santé sur telemetry/system/*
+  if (stream === 'mode') {
+    return { kind: 'status', data: { mode: String(payload['mode'] ?? '').toUpperCase(), connected: true } };
+  }
+  if (stream === 'health') return { kind: 'health', data: payload };
+  return null;
+}
+
+const EVENT_TYPES = new Set(['mission', 'wp', 'ok', 'warn', 'alarm', 'system']);
+
+function isLatLon(p: unknown): boolean {
+  if (!p || typeof p !== 'object') return false;
+  const { lat, lon } = p as Record<string, unknown>;
+  return Number.isFinite(Number(lat)) && Number.isFinite(Number(lon));
+}
+
 /** Retourne les routes d'un message, [] s'il ne concerne pas l'API. */
 export function routeTelemetry(suffix: string, payload: Record<string, unknown>): TelemetryRoute[] {
   switch (suffix) {
@@ -52,20 +104,6 @@ export function routeTelemetry(suffix: string, payload: Record<string, unknown>)
         lat: payload['latitude'], lon: payload['longitude'],
         altitude: payload['altitude'] ?? 0, fix: payload['status'] ?? 0,
       } } } }];
-    case 'telemetry/ugv/imu':
-      return [{ scope: 'ugv', action: { kind: 'telemetry', data: { imu: {
-        roll: num(payload['roll_deg']) * DEG,
-        pitch: num(payload['pitch_deg']) * DEG,
-        yaw: num(payload['yaw_deg']) * DEG,
-      } } } }];
-    case 'telemetry/ugv/odom':
-      return [{ scope: 'ugv', action: { kind: 'telemetry', data: { velocity: {
-        linear: num(payload['linear_x']), angular: num(payload['angular_z']),
-      } } } }];
-    case 'telemetry/ugv/battery':
-      return [{ scope: 'ugv', action: { kind: 'status', data: {
-        battery: batteryFraction(payload['percentage']), voltage: payload['voltage'], connected: true,
-      } } }];
     case 'telemetry/ugv/datum': {
       const routes: TelemetryRoute[] = [{ scope: 'ugv', action: { kind: 'telemetry', data: { datum: payload } } }];
       const lat = Number(payload['latitude']);
@@ -81,6 +119,14 @@ export function routeTelemetry(suffix: string, payload: Record<string, unknown>)
       } } }];
     case 'telemetry/mission/status':
       return [{ scope: 'ugv', action: { kind: 'mission', data: payload } }];
+  }
+
+  // telemetry/{agent}/{stream} commun (imu, odom, battery, path, event, …)
+  const streamMatch = /^telemetry\/(ugv|drone|brouette)\/([a-z_]+)$/.exec(suffix);
+  if (streamMatch) {
+    const agentId = streamMatch[1] as AgentId;
+    const action = commonStream(agentId, streamMatch[2], payload);
+    if (action) return [{ scope: agentId, action }];
   }
 
   // telemetry/{drone|brouette}/{stream}

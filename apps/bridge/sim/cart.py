@@ -152,8 +152,5 @@ class CartSim(BaseSim):
     def start_mission(self):
         return self.return_base()
 
-    def extra_telemetry(self) -> dict:
-        return {"cart_state": self.cart_state}
-
     def extra_state(self) -> dict:
         return {"state": self.cart_state}

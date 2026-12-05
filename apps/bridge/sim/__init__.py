@@ -1,9 +1,9 @@
 """
 TerraOS robot simulators (demo mode).
 
-Each simulator emits the exact same telemetry/status/health/mission payloads
-to terra-api as a real bridge would. The frontend and API never need to know
-whether they talk to a sim or a real robot.
+Each simulator is one agent of a Terra fleet and publishes the same MQTT
+messages as a real Faucon robot (sim/contract.py, sim/mqtt_link.py). The API
+and frontend never need to know whether they talk to a sim or a real robot.
 
 Pick the concrete sim by ROBOT_TYPE (ugv|cart|drone); see sim_bridge.py.
 """

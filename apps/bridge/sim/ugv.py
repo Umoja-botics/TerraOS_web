@@ -84,8 +84,5 @@ class UgvSim(BaseSim):
         self.push_event("ok", "Bac UGV vidé dans la navette")
         return {"ok": True}
 
-    def extra_telemetry(self) -> dict:
-        return {"bin_level": round(self.bin_level, 1)}
-
     def extra_state(self) -> dict:
         return {"bin_level": round(self.bin_level, 1)}

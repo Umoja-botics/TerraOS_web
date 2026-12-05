@@ -1,9 +1,9 @@
 """
 BaseSim — common simulator core shared by ugv / cart / drone.
 
-Holds the kinematic + telemetry state, runs the fixed-rate loop, pushes the
-exact same payloads to terra-api as a real bridge, and exposes the command
-surface (teleop, e-stop, mission, mode). Concrete behaviours (pure pursuit,
+Holds the kinematic + telemetry state, runs the fixed-rate loop, publishes the
+same MQTT messages as a real Terra fleet (sim/contract.py) through an injected
+sink, and exposes the command surface (teleop, e-stop, mission, mode). Concrete behaviours (pure pursuit,
 boustrophedon, type-specific quantities) live in subclasses.
 """
 import logging
@@ -12,12 +12,9 @@ import os
 import random
 import threading
 import time
-from datetime import datetime, timezone
 from typing import Optional
 
-import httpx
-
-from . import geo
+from . import contract, geo
 
 log = logging.getLogger("sim_bridge")
 
@@ -89,10 +86,13 @@ class BaseSim:
         self.speed_mult = 1.0
         self._inject_until = 0.0
 
-        self.api_url = os.environ.get("TERRA_API_URL", "http://localhost:4000")
-        # Token robot → API : SIM_ROBOT_TOKEN (démo) ou ROBOT_TOKEN dédié.
-        token = os.environ.get("ROBOT_TOKEN") or os.environ.get("SIM_ROBOT_TOKEN") or ""
-        self.api_headers = {"X-Robot-Token": token} if token else {}
+        # Agent Terra incarné (ugv | brouette | drone) et sortie des messages.
+        self.agent_id = contract.agent_for(self.robot_type)
+        self.sink: contract.Sink = contract.NullSink()
+
+    def attach(self, sink: "contract.Sink") -> None:
+        """Branche la sortie des messages (MqttLink en service, RecordingSink en test)."""
+        self.sink = sink
 
     # ── Motion hooks (subclasses override) ─────────────────────────────────────
 
@@ -101,10 +101,6 @@ class BaseSim:
 
     def initial_state(self):
         """Subclass hook: reset type-specific quantities. Lock held."""
-
-    def extra_telemetry(self) -> dict:
-        """Subclass hook: extra fields merged into the telemetry payload."""
-        return {}
 
     def extra_state(self) -> dict:
         """Subclass hook: extra fields for GET /sim/state."""
@@ -200,9 +196,7 @@ class BaseSim:
     # ── Telemetry loop ─────────────────────────────────────────────────────────
 
     def run(self):
-        log.info("Sim loop started — type=%s robot_id=%s", self.robot_type, self.robot_id)
-        self._push("/telemetry/status",
-                   {"mode": "STANDBY", "battery": self.battery, "connected": True})
+        log.info("Sim loop started — type=%s agent=%s", self.robot_type, self.agent_id)
         tick = 0
         while True:
             now = time.time()
@@ -219,63 +213,48 @@ class BaseSim:
                 self._drain_battery()
                 if tick % 5 == 0:
                     self._simulate_health(now)
-                payloads = self._snapshot()
+                snap = self.snapshot()
+                st = self.state() if tick % 5 == 0 else None
+                # The raw COMPLETED/ABORTED state lasts one tick; the published
+                # agent state stays latched via mission_complete (contract.derived_state).
+                if self.mission_state in ("COMPLETED", "ABORTED"):
+                    self.mission_state = "IDLE"
+                    self.mission_id = None
 
-            self._push("/telemetry", payloads["telemetry"])
-            if tick % 5 == 0:
-                self._push("/telemetry/status", payloads["status"])
-                self._push("/telemetry/health", payloads["health"])
-            if payloads["mission_active"]:
-                self._push("/telemetry/mission", payloads["mission"])
-                if payloads["mission"]["state"] in ("COMPLETED", "ABORTED"):
-                    with self.lock:
-                        self.mission_state = "IDLE"
-                        self.mission_id = None
+            self.publish_tick(snap, st)
             tick += 1
             time.sleep(DT)
 
-    def _snapshot(self) -> dict:
-        """Build all push payloads under the lock."""
+    def publish_tick(self, snap: dict, st: Optional[dict]) -> None:
+        """Publish fast streams every tick, slow ones (st given) at 1 Hz."""
+        messages = contract.motion_messages(self.agent_id, snap)
+        if st is not None:
+            messages += contract.state_messages(self.agent_id, snap, st)
+        for suffix, payload, qos in messages:
+            self.sink.publish(suffix, payload, qos)
+
+    def snapshot(self) -> dict:
+        """Contract-level view of the robot (lock held)."""
         noisy_lat = self.lat + random.gauss(
             0, (GPS_NOISE_M / geo.METERS_PER_LAT) * self.gps_noise_mult)
         noisy_lon = self.lon + random.gauss(
             0, (GPS_NOISE_M / geo.METERS_PER_LON) * self.gps_noise_mult)
-        telemetry = {
-            "gps": {"lat": round(noisy_lat, 7), "lon": round(noisy_lon, 7),
-                    "altitude": round(self.altitude, 2), "fix": True},
-            "imu": {"roll": round(self.roll_deg, 3), "pitch": round(self.pitch_deg, 3),
-                    "yaw": round(math.degrees(self.yaw_rad) % 360.0, 3)},
-            "velocity": {"linear_x": round(self.linear_x, 3),
-                         "angular_z": round(self.angular_z, 3)},
+        return {
+            "lat": round(noisy_lat, 7), "lon": round(noisy_lon, 7),
+            "altitude": round(self.altitude, 2),
+            "roll_deg": round(self.roll_deg, 3), "pitch_deg": round(self.pitch_deg, 3),
+            "yaw_enu_deg": round(contract.compass_to_enu_deg(self.yaw_rad), 3),
+            "linear_x": round(self.linear_x, 3), "angular_z": round(self.angular_z, 3),
+            "mode": self.mode, "battery": round(self.battery, 1),
+            "health_level": self.health_level, "faults": list(self.faults),
             "path": [{"lat": round(p["lat"], 6), "lon": round(p["lon"], 6)}
                      for p in self.active_path],
-            **self.extra_telemetry(),
         }
-        return {
-            "telemetry": telemetry,
-            "status": {"mode": self.mode, "battery": round(self.battery, 1),
-                       "connected": True},
-            "health": {"level": self.health_level, "faults": list(self.faults)},
-            "mission_active": self.mission_running
-            or self.mission_state in ("COMPLETED", "ABORTED"),
-            "mission": {"state": self.mission_state, "currentWp": self.current_wp,
-                        "totalWp": self.total_wp, "missionId": self.mission_id},
-        }
-
-    def _push(self, path: str, payload: dict):
-        url = f"{self.api_url}/api/v1/robots/{self.robot_id}{path}"
-        try:
-            with httpx.Client(timeout=2.0, headers=self.api_headers) as c:
-                c.post(url, json=payload)
-        except Exception as exc:  # noqa: BLE001 — best-effort push
-            log.warning("push %s → %s failed: %s", path, url, exc)
 
     def push_event(self, type_: str, msg: str):
-        """Push a one-off RobotEvent (used by the player's emit_event)."""
-        self._push("/telemetry/event", {
-            "type": type_, "msg": msg,
-            "timestamp": datetime.now(timezone.utc).isoformat(),
-        })
+        """Publish a one-off robot event (journal) — used by the scenario player."""
+        suffix, payload, qos = contract.event_message(self.agent_id, type_, msg)
+        self.sink.publish(suffix, payload, qos)
 
     # ── Mission lifecycle (subclasses may extend) ──────────────────────────────
 
@@ -436,6 +415,7 @@ class BaseSim:
                 "health_level": self.health_level,
                 "mission_running": self.mission_running,
                 "mission_state": self.mission_state,
+                "mission_id": self.mission_id,
                 "mission_complete": self.mission_completed,
                 "current_wp": self.current_wp,
                 "total_wp": self.total_wp,

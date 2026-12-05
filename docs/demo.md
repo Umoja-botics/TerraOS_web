@@ -10,29 +10,33 @@ prospect access (VPS).
 ```
                        ┌──────────────────────────────┐
    browser ──────────► │ web (nginx)  →  api (NestJS)  │
-                       └───────┬──────────────┬────────┘
-                               │ relay start  │ telemetry push
-                               ▼              ▲
-                       ┌───────────────┐      │
-                       │ scenario-     │  GET /sim/state
-                       │ player        ├──────┼─────────────┐
-                       └──┬─────┬──────┘      │             │
-                POST /sim/*│     │            │             │
-                          ▼     ▼             │             │
-                   ┌────────┐ ┌────────┐ ┌──────────┐
+                       └───────┬──────────────▲────────┘
+                  relay start  │              │ MQTT terra/{fleet}/…
+                               ▼              │ (telemetry ↑ · commands ↓)
+                       ┌───────────────┐   ┌──┴───────┐
+                       │ scenario-     │   │ mosquitto│  (internal only)
+                       │ player        │   └──▲───────┘
+                       └──┬────────────┘      │
+                POST /sim/*│ GET /sim/state   │
+                          ▼                   │
+                   ┌────────┐ ┌────────┐ ┌────┴─────┐
                    │ sim-ugv│ │sim-cart│ │ sim-drone│  (one process each)
                    └────────┘ └────────┘ └──────────┘
 ```
 
-- **Sims** (`apps/bridge/sim_bridge.py`, `ROBOT_TYPE=ugv|cart|drone`) push the
-  *same* telemetry/status/health/mission payloads as a real bridge. The API and
-  frontend never know they are simulated.
+- **Sims** (`apps/bridge/sim_bridge.py`, `ROBOT_TYPE=ugv|cart|drone`) are the
+  three agents (`ugv`, `brouette`, `drone`) of **one** MQTT fleet
+  (`MQTT_FLEET`, default `demo`). They publish the *same* messages as a real
+  Faucon robot and receive TerraOS commands (e-stop, teleop, mode, mission)
+  over MQTT — see [robot-link.md](robot-link.md). The API and frontend never
+  know they are simulated.
 - **Scenario player** (`apps/bridge/scenario_player.py`) is a *narrator*: it
   polls `/sim/state`, evaluates declarative conditions, and drives the sims via
   their `/sim/*` endpoints. No autonomous coordination logic.
-- **API**: with `DEMO_MODE=true`, seeds 3 `isSimulated` robots + demo accounts,
-  exposes `/api/v1/demo/*`, and relays mission start/stop of simulated robots to
-  the player instead of a bridge.
+- **API**: with `DEMO_MODE=true`, seeds 3 `isSimulated` robots in fleet
+  `SIM_MQTT_FLEET` (default `demo`) + demo accounts, exposes `/api/v1/demo/*`,
+  and relays mission start/stop of simulated robots to the player. Agent
+  states, events and paths reach the UI through MQTT, published by the sims.
 
 Nothing is seeded and no demo endpoints are active unless `DEMO_MODE=true`, so
 normal `pnpm dev` is unaffected.
@@ -95,15 +99,18 @@ docker compose -f docker-compose.demo.yml up -d --build
 # open http://localhost:8080
 ```
 
-7 containers: `postgres`, `api`, `web`, `sim-ugv`, `sim-cart`, `sim-drone`,
-`scenario-player`. Stop with `docker compose -f docker-compose.demo.yml down`
+8 containers: `mqtt`, `postgres`, `api`, `web`, `sim-ugv`, `sim-cart`,
+`sim-drone`, `scenario-player`. Stop with `docker compose -f docker-compose.demo.yml down`
 (add `-v` to wipe the DB and re-seed fresh).
 
 ### B. Native dev — hot reload (two terminals)
 
-Prereqs once: `pnpm install` and `pip install -r apps/bridge/requirements.txt`.
-Set `DEMO_MODE=true` in `apps/api/.env` (the other demo vars default to
-localhost).
+Prereqs once: `pnpm install` and `pip install -r apps/bridge/requirements.txt`,
+and a local MQTT broker on `localhost:1883` (e.g. `mosquitto` installed on the
+machine, or `docker run -d -p 127.0.0.1:1883:1883 eclipse-mosquitto:2
+mosquitto -c /mosquitto-no-auth.conf`).
+Set `DEMO_MODE=true` and `MQTT_URL=mqtt://localhost:1883` in `apps/api/.env`
+(the other demo vars default to localhost / fleet `demo`).
 
 ```bash
 # Terminal 1 — 3 simulators + scenario player
@@ -113,8 +120,9 @@ cd apps/bridge && ./launch_demo.sh        # sim-ugv:8200 cart:8201 drone:8202 pl
 pnpm dev                                  # terra-api:4000  +  terra-web:3001
 ```
 
-Open **http://localhost:3001**. Order doesn't matter — the sims retry until the
-API is up, then the 3 robots go **ONLINE**.
+Open **http://localhost:3001**. Order doesn't matter — sims and API both
+reconnect to the broker; the 3 robots go **ONLINE** as soon as their messages
+reach the API.
 
 ### Then, in the UI
 
@@ -150,6 +158,7 @@ runs produce identical results. The VPS cron calls it hourly (see
 
 ```bash
 cd apps/bridge
+python3 test_sim_contract.py  # MQTT messages published / commands applied by the sims
 python3 test_scenario.py      # condition parser, state machine, accelerated run
 python3 test_trajectory.py    # UGV path-following accuracy
 ```

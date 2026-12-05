@@ -1,18 +1,18 @@
 """
-terra-bridge SIMULATION — no ROS2, no MQTT, no physical robot.
+terra-sim — robot simulé (sans ROS2) qui parle le contrat MQTT Terra.
 
-A single simulator process. Pick the robot it impersonates with ROBOT_TYPE
-(ugv|cart|drone); it pushes the exact same telemetry/status/health/mission
-payloads to terra-api as a real bridge under its own ROBOT_ID, so the frontend
-and API never know it is simulated.
+Un processus = un agent d'une flotte de démo. ROBOT_TYPE choisit l'agent
+incarné (ugv | cart → brouette | drone). Le simulateur publie sous
+terra/{MQTT_FLEET}/… exactement comme une flotte Faucon réelle et reçoit les
+commandes TerraOS par MQTT : ni l'API ni le web ne savent qu'il est simulé.
 
-Run:
-    ROBOT_TYPE=ugv ROBOT_ID=<uuid> TERRA_API_URL=http://localhost:4000 \
+L'API HTTP restante (/sim/*, /health) est le banc de test piloté par le
+scenario player ; ce n'est pas un lien robot.
+
+Lancement :
+    ROBOT_TYPE=ugv MQTT_HOST=localhost MQTT_FLEET=demo \
         uvicorn sim_bridge:app --host 0.0.0.0 --port 8200
-Or via:
-    ./launch_sim.sh
-
-Backwards compatible: no ROBOT_TYPE → ugv with the original behaviour.
+Ou : ./launch_sim.sh / ./launch_demo.sh
 """
 import logging
 import os
@@ -24,6 +24,8 @@ from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from sim import CartSim, DroneSim, UgvSim, make_sim
+from sim.contract import apply_command
+from sim.mqtt_link import MqttLink
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [SIM] %(message)s")
 log = logging.getLogger("sim_bridge")
@@ -32,118 +34,27 @@ log = logging.getLogger("sim_bridge")
 
 ROBOT_ID   = os.environ.get("ROBOT_ID", "00000000-0000-0000-0000-000000000001")
 ROBOT_TYPE = os.environ.get("ROBOT_TYPE", "ugv")
-# BRIDGE_PORT for local dev, PORT is injected by Render/Heroku/etc.
+# BRIDGE_PORT for local dev, PORT is injected by hosting platforms.
 PORT       = int(os.environ.get("BRIDGE_PORT") or os.environ.get("PORT", "8200"))
 
 robot = make_sim(ROBOT_TYPE, ROBOT_ID)
+link = MqttLink(robot.agent_id,
+                on_command=lambda suffix, payload: apply_command(robot, robot.agent_id, suffix, payload))
+robot.attach(link)
 
-
-# ── FastAPI app ───────────────────────────────────────────────────────────────
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    link.start()
     threading.Thread(target=robot.run, daemon=True).start()
     yield
+    link.stop()
 
 
-app = FastAPI(title=f"terra-bridge-sim ({robot.robot_type})",
-              version="2.0.0", lifespan=lifespan)
+app = FastAPI(title=f"terra-sim ({robot.agent_id})", version="3.0.0", lifespan=lifespan)
 
 
-# ── Command payloads (mirror the real bridge HTTP API) ────────────────────────
-
-class TeleopCmd(BaseModel):
-    linear: float
-    angular: float
-
-class EstopCmd(BaseModel):
-    active: bool = True
-
-class MissionAgentCmd(BaseModel):
-    agent_id: str = "ugv"
-    command: str
-
-class MissionLoadCmd(BaseModel):
-    agent_id: str = "ugv"
-    mission_id: str
-    payload: dict = {}
-
-class ModeCmd(BaseModel):
-    type: str
-
-class SetModeCmd(BaseModel):
-    mode: str
-
-class LoadPathCmd(BaseModel):
-    yaml_content: str = ""
-
-class OrchMissionCmd(BaseModel):
-    mission_id: str
-    name: str
-    agents: list
-
-class OrchCommandCmd(BaseModel):
-    command: str
-
-
-@app.post("/commands/teleop")
-def teleop(cmd: TeleopCmd):
-    return robot.teleop(cmd.linear, cmd.angular)
-
-
-@app.post("/commands/estop")
-def estop(cmd: EstopCmd = EstopCmd()):
-    return robot.set_estop(cmd.active)
-
-
-@app.post("/commands/acknowledge")
-def acknowledge():
-    # Le simulateur n'a pas d'ESTOP verrouillé : release suffit. No-op pour
-    # garder la même API que le bridge réel.
-    return {"ok": True}
-
-
-@app.post("/commands/mission/command")
-def mission_command(cmd: MissionAgentCmd):
-    return robot.command(cmd.command)
-
-
-@app.post("/commands/mission")
-def mission_simple(cmd: MissionAgentCmd):
-    return robot.command(cmd.command)
-
-
-@app.post("/commands/mission/load")
-def mission_load(cmd: MissionLoadCmd):
-    return robot.load_mission(cmd.mission_id, cmd.payload)
-
-
-@app.post("/commands/mode")
-def mode_request(cmd: ModeCmd):
-    return robot.request_mode(cmd.type)
-
-
-@app.post("/commands/set_mode")
-def set_mode(cmd: SetModeCmd):
-    return robot.set_mode(cmd.mode)
-
-
-@app.post("/commands/load_path")
-def load_path(cmd: LoadPathCmd):
-    return {"ok": True}
-
-
-@app.post("/commands/orchestration/load")
-def orchestration_load(cmd: OrchMissionCmd):
-    return robot.load_mission(cmd.mission_id, {})
-
-
-@app.post("/commands/orchestration/command")
-def orchestration_command(cmd: OrchCommandCmd):
-    return robot.command(cmd.command)
-
-
-# ── Simulation control surface (used by the scenario player) ──────────────────
+# ── Banc de test (scenario player) ────────────────────────────────────────────
 
 class GotoCmd(BaseModel):
     lat: float
@@ -157,6 +68,16 @@ class InjectCmd(BaseModel):
     duration: float = 0.0
     message: str = ""
 
+class SimMissionCmd(BaseModel):
+    command: str
+
+class SimEstopCmd(BaseModel):
+    active: bool = True
+
+class SimEventCmd(BaseModel):
+    type: str = "system"
+    msg: str
+
 
 @app.get("/sim/state")
 def sim_state():
@@ -166,6 +87,24 @@ def sim_state():
 @app.post("/sim/reset")
 def sim_reset():
     return robot.reset()
+
+
+@app.post("/sim/command")
+def sim_command(cmd: SimMissionCmd):
+    """START / PAUSE / RESUME / CANCEL décidé par le scénario."""
+    return robot.command(cmd.command)
+
+
+@app.post("/sim/estop")
+def sim_estop(cmd: SimEstopCmd = SimEstopCmd()):
+    return robot.set_estop(cmd.active)
+
+
+@app.post("/sim/event")
+def sim_event(cmd: SimEventCmd):
+    """Événement narratif du scénario → publié comme événement du robot."""
+    robot.push_event(cmd.type, cmd.msg)
+    return {"ok": True}
 
 
 @app.post("/sim/inject")
@@ -208,23 +147,15 @@ def sim_return_base():
     return robot.return_base()
 
 
-# ── Health & status ───────────────────────────────────────────────────────────
+# ── Santé ─────────────────────────────────────────────────────────────────────
 
 @app.get("/health")
 def health():
     s = robot.state()
-    return {"status": "ok", "simulation": True, "ros2": False, "mqtt": False,
+    return {"status": "ok", "simulation": True, "ros2": False,
+            "mqtt": link.connected, "fleet": link.fleet, "agent": robot.agent_id,
             "robot_id": ROBOT_ID, "type": robot.robot_type,
             "mode": s["mode"], "battery": s["battery"]}
-
-
-@app.get("/telemetry/status")
-def telemetry_status():
-    s = robot.state()
-    return {"mode": s["mode"], "battery": s["battery"], "connected": True,
-            "estop": s["estop"],
-            "mission": {"state": s["mission_state"], "currentWp": s["current_wp"],
-                        "totalWp": s["total_wp"]}}
 
 
 if __name__ == "__main__":

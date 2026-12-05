@@ -5,6 +5,8 @@ import type { RobotLive } from '@/types/fleet';
 import 'leaflet/dist/leaflet.css';
 import L from 'leaflet';
 import { MapIcon, SatelliteIcon } from '@/components/icons';
+import { MissionPathOverlay } from '@/components/map/MissionPathOverlay';
+import { PATH_FIT_MAX_ZOOM, pathLengthM, type MissionPathLine } from '@/lib/missionPath';
 
 const TILE_STREET = {
   url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
@@ -26,31 +28,58 @@ L.Icon.Default.mergeOptions({
 interface Props {
   fleet: Array<Robot & { live: RobotLive | null }>;
   selectedRobot: (Robot & { live: RobotLive | null }) | null;
-  pathWaypoints?: Array<{ lat: number; lon: number }>;
+  /** Chemins planifiés de la mission chargée (un par agent). */
+  pathLines?: MissionPathLine[];
 }
 
-function MapRecenter({ lat, lon }: { lat: number; lon: number }) {
+/**
+ * Suit le robot. Avec un chemin affiché (onlyWhenOutside), ne recentre que si
+ * le robot sort de la vue, pour ne pas défaire le cadrage sur le chemin.
+ */
+function MapRecenter({ lat, lon, onlyWhenOutside }: { lat: number; lon: number; onlyWhenOutside: boolean }) {
   const map = useMap();
   useEffect(() => {
+    if (onlyWhenOutside && map.getBounds().pad(-0.1).contains([lat, lon])) return;
     map.setView([lat, lon], map.getZoom());
-  }, [lat, lon, map]);
+  }, [lat, lon, map, onlyWhenOutside]);
   return null;
 }
 
-function MapFitPath({ pathWaypoints }: { pathWaypoints?: Array<{ lat: number; lon: number }> }) {
+/** Cadre la carte sur les chemins quand la mission chargée change. */
+function MapFitPath({ pathLines }: { pathLines?: MissionPathLine[] }) {
   const map = useMap();
-  const signature = pathWaypoints?.map((wp) => `${wp.lat},${wp.lon}`).join('|') ?? '';
 
+  // pathLines est mémoïsé par l'appelant : l'effet ne tourne qu'au changement de mission
   useEffect(() => {
-    if (!pathWaypoints || pathWaypoints.length === 0) return;
-    if (pathWaypoints.length === 1) {
-      map.setView([pathWaypoints[0].lat, pathWaypoints[0].lon], 17);
+    const points = pathLines?.flatMap((line) => line.points) ?? [];
+    if (points.length === 0) return;
+    if (points.length === 1) {
+      map.setView(points[0], 18);
       return;
     }
-    map.fitBounds(pathWaypoints.map((wp) => [wp.lat, wp.lon] as [number, number]), { padding: [36, 36], maxZoom: 18 });
-  }, [map, pathWaypoints, signature]);
+    map.fitBounds(points, { padding: [40, 40], maxZoom: PATH_FIT_MAX_ZOOM });
+  }, [map, pathLines]);
 
   return null;
+}
+
+/** Légende : chemin par agent, nombre de waypoints et longueur. */
+function PathLegend({ pathLines }: { pathLines: MissionPathLine[] }) {
+  return (
+    <div className="absolute bottom-3 left-3 z-[1000] rounded-md border border-gray-700 bg-gray-900/95 px-2.5 py-1.5 text-[11px] text-gray-300 shadow-lg">
+      <div className="mb-0.5 font-semibold uppercase tracking-wide text-gray-500">Mission chargée</div>
+      {pathLines.map((line) => (
+        <div key={line.id} className="flex items-center gap-1.5">
+          <span className="inline-block h-1 w-4 rounded" style={{ background: line.color }} />
+          <span className="font-medium text-gray-200">{line.label}</span>
+          <span className="text-gray-400">
+            {line.points.length} WP · {Math.round(pathLengthM(line.points))} m
+          </span>
+        </div>
+      ))}
+      <div className="mt-0.5 text-gray-500">D départ · A arrivée</div>
+    </div>
+  );
 }
 
 // Accumulate GPS trace per robot across renders (module-level, stable reference)
@@ -118,7 +147,7 @@ function agentIcon(agentId: string) {
   });
 }
 
-export function MapWidget({ fleet, selectedRobot, pathWaypoints }: Props) {
+export function MapWidget({ fleet, selectedRobot, pathLines }: Props) {
   const [tileMode, setTileMode] = useState<'street' | 'satellite'>('satellite');
   const tile = tileMode === 'satellite' ? TILE_SAT : TILE_STREET;
 
@@ -146,13 +175,23 @@ export function MapWidget({ fleet, selectedRobot, pathWaypoints }: Props) {
       <MapContainer
         center={center}
         zoom={16}
+        maxZoom={21}
         className="h-full w-full rounded-lg"
         style={{ background: '#111' }}
       >
-        <TileLayer key={tileMode} url={tile.url} attribution={tile.attribution} />
+        <TileLayer
+          key={tileMode}
+          url={tile.url}
+          attribution={tile.attribution}
+          maxNativeZoom={19}
+          maxZoom={21}
+        />
 
-        {gps && <MapRecenter lat={gps.lat} lon={gps.lon} />}
-        <MapFitPath pathWaypoints={pathWaypoints} />
+        {gps && <MapRecenter lat={gps.lat} lon={gps.lon} onlyWhenOutside={!!pathLines?.length} />}
+        <MapFitPath pathLines={pathLines} />
+
+        {/* Chemin planifié sous les robots et la trace */}
+        {pathLines && pathLines.length > 0 && <MissionPathOverlay lines={pathLines} />}
 
         {/* Reference path each robot is currently following */}
         {fleet.map((robot) => {
@@ -211,16 +250,9 @@ export function MapWidget({ fleet, selectedRobot, pathWaypoints }: Props) {
           <Polyline positions={trace} color="#22c55e" weight={2} opacity={0.7} />
         )}
 
-        {pathWaypoints && pathWaypoints.length > 0 && (
-          <Polyline
-            positions={pathWaypoints.map((wp) => [wp.lat, wp.lon])}
-            color="#3b82f6"
-            weight={2}
-            dashArray="6 4"
-            opacity={0.8}
-          />
-        )}
       </MapContainer>
+
+      {pathLines && pathLines.length > 0 && <PathLegend pathLines={pathLines} />}
 
       <div
         className="absolute top-3 right-3 z-[1000] flex items-center bg-gray-900/95 border border-gray-700 rounded-md p-0.5 shadow-lg"

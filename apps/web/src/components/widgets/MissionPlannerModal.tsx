@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
-import { MapContainer, Marker, Polyline, TileLayer, useMap } from 'react-leaflet';
+import { MapContainer, Marker, TileLayer, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { useMissions, usePaths } from '@/hooks/useApi';
 import { MissionStatus, NavMode } from '@terra-os/types';
 import type { AgentConfig, AgentTask, GpsPosition, Mission, Path } from '@terra-os/types';
+import { MissionPathOverlay } from '@/components/map/MissionPathOverlay';
+import { AGENT_PATH_META, PATH_FIT_MAX_ZOOM, missionPathLines, pathLengthM } from '@/lib/missionPath';
 
 type AgentId = AgentConfig['agentId'];
 
@@ -39,9 +41,9 @@ interface Props {
 const AGENT_IDS: AgentId[] = ['ugv', 'brouette', 'drone'];
 
 const AGENT_META: Record<AgentId, AgentMeta> = {
-  ugv:      { label: 'UGV',      color: '#00ff9d', minWp: 2 },
-  brouette: { label: 'Brouette', color: '#ff9a00', minWp: 1 },
-  drone:    { label: 'Drone',    color: '#a78bfa', minWp: 0 },
+  ugv:      { ...AGENT_PATH_META.ugv,      minWp: 2 },
+  brouette: { ...AGENT_PATH_META.brouette, minWp: 1 },
+  drone:    { ...AGENT_PATH_META.drone,    minWp: 0 },
 };
 
 const TASK_OPTIONS: Record<AgentId, Array<{ value: AgentTask; label: string }>> = {
@@ -87,15 +89,6 @@ function robotIcon() {
   });
 }
 
-function waypointIcon(color: string, index: number) {
-  return L.divIcon({
-    html: `<div style="min-width:18px;height:18px;border-radius:9px;background:${color};color:#0a0f12;border:1px solid #f8fafc;font-size:10px;font-weight:700;line-height:17px;text-align:center;box-shadow:0 0 8px ${color}66;">${index + 1}</div>`,
-    className: '',
-    iconSize: [18, 18],
-    iconAnchor: [9, 9],
-  });
-}
-
 function FitPreview({ points }: { points: [number, number][] }) {
   const map = useMap();
 
@@ -103,7 +96,7 @@ function FitPreview({ points }: { points: [number, number][] }) {
     const timer = window.setTimeout(() => {
       map.invalidateSize();
       if (points.length > 1) {
-        map.fitBounds(points, { padding: [24, 24], maxZoom: 18 });
+        map.fitBounds(points, { padding: [28, 28], maxZoom: PATH_FIT_MAX_ZOOM });
       } else if (points.length === 1) {
         map.setView(points[0], 17);
       }
@@ -156,18 +149,10 @@ export function MissionPlannerModal({
     })
   ), [agents, pathById]);
 
-  const selectedProfileLines = useMemo(() => (
-    selectedMission?.agentConfigs?.flatMap((config) => {
-      const path = config.pathId ? pathById.get(config.pathId) : null;
-      if (!path || path.waypoints.length === 0) return [];
-      return [{
-        id: config.agentId,
-        label: AGENT_META[config.agentId].label,
-        color: AGENT_META[config.agentId].color,
-        points: path.waypoints.map((wp) => [wp.lat, wp.lon] as [number, number]),
-      }];
-    }) ?? []
-  ), [pathById, selectedMission]);
+  const selectedProfileLines = useMemo(
+    () => missionPathLines(selectedMission?.agentConfigs, pathById),
+    [pathById, selectedMission],
+  );
 
   const previewLines = selectedMission ? selectedProfileLines : selectedLines;
 
@@ -259,7 +244,7 @@ export function MissionPlannerModal({
           </button>
         </div>
 
-        <div className="h-44 border-b border-gray-800 bg-gray-900">
+        <div className="relative h-64 border-b border-gray-800 bg-gray-900">
           <MapContainer
             center={center}
             zoom={robotGps ? 17 : 5}
@@ -271,29 +256,24 @@ export function MissionPlannerModal({
             <TileLayer url={MAP_TILE} maxZoom={22} subdomains={['a', 'b', 'c', 'd']} />
             <FitPreview points={mapPoints} />
 
-            {previewLines.map((line) => (
-              <Polyline
-                key={line.id}
-                positions={line.points}
-                color={line.color}
-                weight={3}
-                opacity={0.9}
-                dashArray="6 4"
-              />
-            ))}
-
-            {previewLines.flatMap((line) => (
-              line.points.map((point, index) => (
-                <Marker
-                  key={`${line.id}:${index}`}
-                  position={point}
-                  icon={waypointIcon(line.color, index)}
-                />
-              ))
-            ))}
+            <MissionPathOverlay lines={previewLines} />
 
             {robotGps && <Marker position={[robotGps.lat, robotGps.lon]} icon={robotIcon()} />}
           </MapContainer>
+
+          {previewLines.length > 0 ? (
+            <div className="pointer-events-none absolute bottom-2 left-2 z-[1000] rounded border border-gray-700 bg-gray-900/90 px-2 py-1 text-[11px] text-gray-300">
+              {previewLines.map((line) => (
+                <div key={line.id}>
+                  <span style={{ color: line.color }}>■</span> {line.label} · {line.points.length} WP · {Math.round(pathLengthM(line.points))} m
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="pointer-events-none absolute inset-x-0 bottom-2 z-[1000] text-center text-[11px] text-gray-500">
+              Choisis un chemin pour le prévisualiser
+            </div>
+          )}
         </div>
 
         <div className="max-h-[calc(92vh-14rem)] overflow-y-auto p-4">

@@ -109,7 +109,8 @@ export class UsersService {
 
   private async storePassword(id: string, password: string): Promise<void> {
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    await this.repo.update({ id }, { passwordHash });
+    // Incrément atomique côté SQL : invalide toutes les sessions existantes.
+    await this.repo.update({ id }, { passwordHash, tokenVersion: () => '"tokenVersion" + 1' });
   }
 
   private sanitize<T extends UserEntity | null>(user: T): T {

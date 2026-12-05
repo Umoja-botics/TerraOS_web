@@ -21,7 +21,7 @@ export class AuthService {
   }
 
   private buildAuthResponse(user: UserEntity): AuthResponse {
-    const payload = { sub: user.id, email: user.email };
+    const payload = { sub: user.id, email: user.email, tv: user.tokenVersion };
     return {
       accessToken: this.jwtService.sign(payload),
       user: {

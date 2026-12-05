@@ -6,6 +6,7 @@ import { RobotEntity } from '../robots/robot.entity';
 import { PathEntity } from '../paths/path.entity';
 import { MissionEntity } from '../missions/mission.entity';
 import { UsersService } from '../users/users.service';
+import { DEMO_ACCOUNT_EMAILS } from '../users/demo-accounts';
 import { RobotStatus, MissionStatus, NavMode, Role } from '@terra-os/types';
 import { buildFieldWaypoints } from './sim-arc';
 
@@ -143,15 +144,15 @@ export class SimSeedService implements OnApplicationBootstrap {
 
   private async seedDemoUsers() {
     const accounts = [
-      { email: 'demo-viewer@terraos.app',   name: 'Démo Viewer',
+      { email: DEMO_ACCOUNT_EMAILS[0],      name: 'Démo Viewer',
         role: Role.VIEWER,
         password: this.config.get<string>('DEMO_VIEWER_PASSWORD')   ?? 'demo-viewer' },
-      { email: 'demo-operator@terraos.app', name: 'Démo Operator',
+      { email: DEMO_ACCOUNT_EMAILS[1],      name: 'Démo Operator',
         role: Role.OPERATOR,
         password: this.config.get<string>('DEMO_OPERATOR_PASSWORD') ?? 'demo-operator' },
       // Admin account so /demo/reset + the VPS cron work out of the box.
       // MUST be given a strong DEMO_ADMIN_PASSWORD on any public deployment.
-      { email: 'demo-admin@terraos.app',    name: 'Démo Admin',
+      { email: DEMO_ACCOUNT_EMAILS[2],      name: 'Démo Admin',
         role: Role.ADMIN,
         password: this.config.get<string>('DEMO_ADMIN_PASSWORD')    ?? 'demo-admin' },
     ];

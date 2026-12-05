@@ -3,6 +3,7 @@ Bridge command endpoints — called by terra-api to send commands to the robot.
 
 POST /commands/teleop                Joystick velocity command
 POST /commands/estop                 Emergency stop (/terra/ihm/estop)
+POST /commands/acknowledge           Operator acknowledge → leave latched ESTOP
 POST /commands/mission               Simple mission lifecycle (START/PAUSE/RESUME/CANCEL)
 POST /commands/mission/load          Load mission profile per agent
 POST /commands/mission/command       Send command to specific agent(s)
@@ -46,6 +47,14 @@ def estop(cmd: EstopCmd = EstopCmd()):
     if state.node is None:
         raise HTTPException(503, "ROS node not ready")
     state.node.publish_estop(cmd.active)
+    return {"ok": True}
+
+
+@router.post("/acknowledge")
+def acknowledge():
+    if state.node is None:
+        raise HTTPException(503, "ROS node not ready")
+    state.node.publish_acknowledge()
     return {"ok": True}
 
 

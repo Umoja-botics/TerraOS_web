@@ -14,7 +14,8 @@ import { DataSource, type DataSourceOptions } from 'typeorm';
 
 const dbUrl = process.env.DATABASE_URL;
 const isSqlite = !dbUrl || dbUrl.startsWith('sqlite');
-const sqliteFile = dbUrl?.replace(/^sqlite:/, '') ?? 'terraos-dev.sqlite';
+// Même défaut que app.module.ts : la CLI de migrations doit viser la base de l'API.
+const sqliteFile = dbUrl?.replace(/^sqlite:/, '') ?? 'terraos.sqlite';
 const useSsl = process.env.DATABASE_SSL === 'true';
 
 const common = {

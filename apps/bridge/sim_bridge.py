@@ -96,6 +96,13 @@ def estop(cmd: EstopCmd = EstopCmd()):
     return robot.set_estop(cmd.active)
 
 
+@app.post("/commands/acknowledge")
+def acknowledge():
+    # Le simulateur n'a pas d'ESTOP verrouillé : release suffit. No-op pour
+    # garder la même API que le bridge réel.
+    return {"ok": True}
+
+
 @app.post("/commands/mission/command")
 def mission_command(cmd: MissionAgentCmd):
     return robot.command(cmd.command)

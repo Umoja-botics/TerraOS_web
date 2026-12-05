@@ -45,6 +45,13 @@ export function useCreateRobot() {
   });
 }
 
+export function useChangeOwnPassword() {
+  return useMutation({
+    mutationFn: (dto: { currentPassword: string; newPassword: string }) =>
+      api.patch('/api/v1/users/me/password', dto).then(() => undefined),
+  });
+}
+
 export function useCreatePath() {
   const qc = useQueryClient();
   return useMutation({

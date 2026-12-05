@@ -23,6 +23,7 @@ Schéma MQTT (aligné avec agv_bridge + mission_bridge du dépôt Faucon) :
 
   Commandes (bridge → robot) :
     terra/{id}/commands/estop                   {"active": bool}
+    terra/{id}/commands/acknowledge             {}  (sortie d'ESTOP verrouillé)
     terra/{id}/commands/ugv/cmd_vel             {"linear": {"x": v}, "angular": {"z": v}}
     terra/{id}/commands/ugv/mission/command     {"cmd": "START|PAUSE|RESUME|CANCEL"}
     terra/{id}/commands/ugv/mode/request        {"type": "REQUEST_AUTONOMOUS|..."}
@@ -448,6 +449,11 @@ class MqttTransport:
 
     def publish_estop(self, active: bool) -> None:
         self._pub("commands/estop", {"active": active}, qos=1)
+
+    def publish_acknowledge(self) -> None:
+        """Acquittement opérateur : le Mode Manager Terra garde l'ESTOP
+        verrouillé jusqu'à cet ACKNOWLEDGE (refusé si une cause persiste)."""
+        self._pub("commands/acknowledge", {}, qos=1)
 
     def publish_mode_request(self, type_str: str) -> None:
         self._pub("commands/ugv/mode/request", {"type": _mode_request_type(type_str)}, qos=1)

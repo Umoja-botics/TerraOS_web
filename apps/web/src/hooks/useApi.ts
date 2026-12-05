@@ -1,7 +1,7 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from '@/lib/axios';
 import { useAuthStore } from '@/store/authStore';
-import type { Robot, Mission, Path, MissionReport, CreateMissionDto, CreateRobotDto, RobotTokenResponse, AuthResponse } from '@terra-os/types';
+import type { Robot, Mission, Path, MissionReport, CreateMissionDto, CreateRobotDto, RobotTokenResponse, AuthResponse, UpdateRobotDto } from '@terra-os/types';
 
 export function useRobots() {
   return useQuery({
@@ -220,7 +220,7 @@ export function useUpdateMission() {
 export function useUpdateRobot() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: ({ id, ...dto }: { id: string; name?: string; type?: string; bridgeUrl?: string; description?: string }) =>
+    mutationFn: ({ id, ...dto }: { id: string } & UpdateRobotDto) =>
       api.patch<Robot>(`/api/v1/robots/${id}`, dto).then((r) => r.data),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['robots'] }),
   });

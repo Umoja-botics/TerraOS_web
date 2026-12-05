@@ -41,21 +41,6 @@ export class RobotReportsController {
   @Post()
   @ApiOperation({ summary: 'Bridge posts mission report when mission ends' })
   ingestReport(@Param('robotId') _robotId: string, @Body() body: Record<string, unknown>) {
-    return this.reportsService.create({
-      reportId: body['report_id'] as string,
-      missionId: body['mission_id'] as string,
-      name: body['name'] as string,
-      navMode: body['nav_mode'] as string,
-      startedAt: body['started_at'] ? new Date(body['started_at'] as string) : null,
-      endedAt: body['ended_at'] ? new Date(body['ended_at'] as string) : null,
-      durationS: (body['duration_s'] as number) ?? 0,
-      status: body['status'] as string,
-      totalWp: (body['total_wp'] as number) ?? 0,
-      completedWp: (body['completed_wp'] as number) ?? 0,
-      distanceM: (body['distance_m'] as number) ?? 0,
-      gpsTrace: (body['gps_trace'] as []) ?? [],
-      events: (body['events'] as []) ?? [],
-      faultHistory: (body['fault_history'] as []) ?? [],
-    });
+    return this.reportsService.ingest(body);
   }
 }

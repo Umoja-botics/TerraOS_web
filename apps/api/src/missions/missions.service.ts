@@ -6,6 +6,9 @@ import { MissionStatus, type CreateMissionDto, type AgentConfig, type MissionLoa
 import { RobotsService } from '../robots/robots.service';
 import { PathsService } from '../paths/paths.service';
 import { DemoService } from '../demo/demo.service';
+import { RobotLinkService } from '../robot-link/robot-link.service';
+import type { RobotCommand } from '../robot-link/robot-command';
+import type { RobotEntity } from '../robots/robot.entity';
 
 @Injectable()
 export class MissionsService {
@@ -18,6 +21,7 @@ export class MissionsService {
     private robotsService: RobotsService,
     private pathsService: PathsService,
     private demoService: DemoService,
+    private link: RobotLinkService,
   ) {}
 
   async findAll(): Promise<Array<MissionEntity & { agentConfigs: AgentConfig[] | null }>> {
@@ -86,12 +90,11 @@ export class MissionsService {
     }
 
     const robot = await this.robotsService.findById(mission.robotId);
-    const base = robot.bridgeUrl?.replace(/\/+$/, '');
-    if (!base) return this.toResponse(mission);
+    if (!this.link.hasLink(robot)) return this.toResponse(mission);
 
     const agentConfigs = this.parseAgentConfigs(mission.agentsJson, mission.pathId);
     for (const ac of agentConfigs) {
-      await this.sendAgentLoad(base, mission.id, mission.name, mission.navMode, ac);
+      await this.sendAgentLoad(robot, mission.id, mission.name, mission.navMode, ac);
     }
 
     return this.toResponse(mission);
@@ -131,17 +134,16 @@ export class MissionsService {
       return this.toResponse(saved);
     }
 
-    const base = robot.bridgeUrl?.replace(/\/+$/, '');
-    if (!base) return this.toResponse(saved);
+    if (!this.link.hasLink(robot)) return this.toResponse(saved);
 
     // Load waypoints to each agent before locking — mirrors faucon_server handleLoadMission
     const agentConfigs = this.parseAgentConfigs(template.agentsJson, template.pathId);
     for (const ac of agentConfigs) {
-      await this.sendAgentLoad(base, saved.id, template.name, template.navMode, ac);
+      await this.sendAgentLoad(robot, saved.id, template.name, template.navMode, ac);
     }
 
-    await this.sendToBridge(base, '/commands/mode', { type: 'MISSION_LOCK' });
-    await this.sendToBridge(base, '/commands/mission/command', { agent_id: 'all', command: 'START' });
+    await this.command(robot, { kind: 'mode_request', type: 'MISSION_LOCK' });
+    await this.command(robot, { kind: 'mission_command', agentId: 'all', command: 'START' });
 
     return this.toResponse(saved);
   }
@@ -159,11 +161,10 @@ export class MissionsService {
       await this.demoService.relayPause();    // pause every active agent
       return this.toResponse(saved);
     }
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
+    if (robot && this.link.hasLink(robot)) {
       for (const agentId of ['ugv', 'brouette', 'drone'] as const) {
         if (this.hasAgent(mission, agentId)) {
-          await this.sendToBridge(base, '/commands/mission/command', { agent_id: agentId, command: 'PAUSE' });
+          await this.command(robot, { kind: 'mission_command', agentId, command: 'PAUSE' });
         }
       }
     }
@@ -183,11 +184,10 @@ export class MissionsService {
       await this.demoService.relayResume();    // resume every active agent
       return this.toResponse(saved);
     }
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
+    if (robot && this.link.hasLink(robot)) {
       for (const agentId of ['ugv', 'brouette', 'drone'] as const) {
         if (this.hasAgent(mission, agentId)) {
-          await this.sendToBridge(base, '/commands/mission/command', { agent_id: agentId, command: 'RESUME' });
+          await this.command(robot, { kind: 'mission_command', agentId, command: 'RESUME' });
         }
       }
     }
@@ -204,9 +204,8 @@ export class MissionsService {
       await this.demoService.relayPause();
       return { ok: true };
     }
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
-      await this.sendToBridge(base, '/commands/mission/command', { agent_id: agentId, command: 'PAUSE' });
+    if (robot && this.link.hasLink(robot)) {
+      await this.command(robot, { kind: 'mission_command', agentId: agentId as AgentConfig['agentId'], command: 'PAUSE' });
     }
     return { ok: true };
   }
@@ -221,9 +220,8 @@ export class MissionsService {
       await this.demoService.relayResume();
       return { ok: true };
     }
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
-      await this.sendToBridge(base, '/commands/mission/command', { agent_id: agentId, command: 'RESUME' });
+    if (robot && this.link.hasLink(robot)) {
+      await this.command(robot, { kind: 'mission_command', agentId: agentId as AgentConfig['agentId'], command: 'RESUME' });
     }
     return { ok: true };
   }
@@ -238,9 +236,8 @@ export class MissionsService {
       await this.demoService.relayPause();  // closest demo equivalent: pause the agent
       return { ok: true };
     }
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
-      await this.sendToBridge(base, '/commands/mission/command', { agent_id: agentId, command: 'CANCEL' });
+    if (robot && this.link.hasLink(robot)) {
+      await this.command(robot, { kind: 'mission_command', agentId: agentId as AgentConfig['agentId'], command: 'CANCEL' });
     }
     return { ok: true };
   }
@@ -254,11 +251,10 @@ export class MissionsService {
     const saved = await this.repo.save(mission);
 
     const robot = await this.robotsService.findById(mission.robotId).catch(() => null);
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
-      await this.sendToBridge(base, '/commands/mode', { type: 'REQUEST_AUTO' });
+    if (robot && this.link.hasLink(robot)) {
+      await this.command(robot, { kind: 'mode_request', type: 'REQUEST_AUTO' });
       if (this.hasAgent(mission, 'ugv')) {
-        await this.sendToBridge(base, '/commands/mission/command', { agent_id: 'ugv', command: 'RESUME' });
+        await this.command(robot, { kind: 'mission_command', agentId: 'ugv', command: 'RESUME' });
       }
     }
     return this.toResponse(saved);
@@ -278,10 +274,9 @@ export class MissionsService {
       await this.demoService.relayStop();
       return this.toResponse(saved);
     }
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
-      await this.sendToBridge(base, '/commands/mode', { type: 'MISSION_UNLOCK' });
-      await this.sendToBridge(base, '/commands/mission/command', { agent_id: 'all', command: 'CANCEL' });
+    if (robot && this.link.hasLink(robot)) {
+      await this.command(robot, { kind: 'mode_request', type: 'MISSION_UNLOCK' });
+      await this.command(robot, { kind: 'mission_command', agentId: 'all', command: 'CANCEL' });
     }
     return this.toResponse(saved);
   }
@@ -289,10 +284,9 @@ export class MissionsService {
   async cancelLoaded(id: string): Promise<MissionEntity & { agentConfigs: AgentConfig[] | null }> {
     const mission = await this.findEntityById(id);
     const robot = await this.robotsService.findById(mission.robotId).catch(() => null);
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
-      await this.sendToBridge(base, '/commands/mode', { type: 'MISSION_UNLOCK' });
-      await this.sendToBridge(base, '/commands/mission/command', { agent_id: 'all', command: 'CANCEL' });
+    if (robot && this.link.hasLink(robot)) {
+      await this.command(robot, { kind: 'mode_request', type: 'MISSION_UNLOCK' });
+      await this.command(robot, { kind: 'mission_command', agentId: 'all', command: 'CANCEL' });
     }
     return this.toResponse(mission);
   }
@@ -352,7 +346,7 @@ export class MissionsService {
     });
     const saved = await this.repo.save(mission);
     const profile = { mission_id: missionId, name, agents: dto.agents };
-    await this.sendToBridge(dto.orchestratorUrl, '/commands/orchestration/load', profile);
+    await this.commandUrl(dto.orchestratorUrl, { kind: 'orchestration_load', profile });
     return this.toResponse(saved);
   }
 
@@ -377,20 +371,20 @@ export class MissionsService {
       mission.endedAt = new Date();
       await this.repo.save(mission);
     }
-    await this.sendToBridge(url, '/commands/orchestration/command', { command });
+    await this.commandUrl(url, { kind: 'orchestration_command', command });
     // Fallback: also send directly to UGV mission manager in case the orchestration
     // coordinator is not running (common during development / partial stack).
     if (command === 'CANCEL' || command === 'PAUSE' || command === 'RESUME') {
       if (command === 'CANCEL' || command === 'PAUSE') {
-        await this.sendToBridge(url, '/commands/teleop', { linear: 0, angular: 0 });
+        await this.commandUrl(url, { kind: 'teleop', linear: 0, angular: 0 });
       }
-      await this.sendToBridge(url, '/commands/mission/command', { agent_id: 'all', command });
+      await this.commandUrl(url, { kind: 'mission_command', agentId: 'all', command });
       if (command === 'CANCEL' || command === 'PAUSE') {
-        await this.sendToBridge(url, '/commands/mode', { type: 'MISSION_UNLOCK' });
+        await this.commandUrl(url, { kind: 'mode_request', type: 'MISSION_UNLOCK' });
       }
       if (command === 'RESUME') {
-        await this.sendToBridge(url, '/commands/mode', { type: 'MISSION_LOCK' });
-        await this.sendToBridge(url, '/commands/mode', { type: 'REQUEST_AUTO' });
+        await this.commandUrl(url, { kind: 'mode_request', type: 'MISSION_LOCK' });
+        await this.commandUrl(url, { kind: 'mode_request', type: 'REQUEST_AUTO' });
       }
     }
     return { ok: true };
@@ -487,9 +481,8 @@ export class MissionsService {
 
   private async unlockMission(mission: MissionEntity): Promise<void> {
     const robot = await this.robotsService.findById(mission.robotId).catch(() => null);
-    const base = robot?.bridgeUrl?.replace(/\/+$/, '');
-    if (base) {
-      await this.sendToBridge(base, '/commands/mode', { type: 'MISSION_UNLOCK' });
+    if (robot && this.link.hasLink(robot)) {
+      await this.command(robot, { kind: 'mode_request', type: 'MISSION_UNLOCK' });
     }
   }
 
@@ -503,7 +496,7 @@ export class MissionsService {
   }
 
   private async sendAgentLoad(
-    base: string,
+    robot: RobotEntity,
     missionId: string,
     missionName: string,
     navMode: string | null,
@@ -523,24 +516,17 @@ export class MissionsService {
       payload = { mission_id: missionId, task: ac.task ?? 'follow_waypoints', waypoints };
     }
 
-    await this.sendToBridge(base, '/commands/mission/load', {
-      agent_id: ac.agentId,
-      mission_id: missionId,
-      payload,
-    });
+    await this.command(robot, { kind: 'mission_load', agentId: ac.agentId, missionId, payload });
   }
 
-  private async sendToBridge(bridgeUrl: string, path: string, body: object): Promise<void> {
-    try {
-      const base = bridgeUrl.replace(/\/+$/, '');
-      const res = await fetch(`${base}${path}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(body),
-      });
-      if (!res.ok) this.logger.warn(`Bridge ${path} returned ${res.status}`);
-    } catch (err) {
-      this.logger.warn(`Could not reach bridge at ${bridgeUrl}${path}: ${String(err)}`);
-    }
+  /** Les échecs de transport sont journalisés, jamais propagés (comportement historique). */
+  private async command(robot: RobotEntity, cmd: RobotCommand): Promise<void> {
+    const result = await this.link.sendToRobot(robot, cmd);
+    if (!result.ok) this.logger.warn(`Commande ${cmd.kind} → robot ${robot.id} non transmise : ${result.error}`);
+  }
+
+  private async commandUrl(bridgeUrl: string, cmd: RobotCommand): Promise<void> {
+    const result = await this.link.sendToBridgeUrl(bridgeUrl, cmd);
+    if (!result.ok) this.logger.warn(`Commande ${cmd.kind} → ${bridgeUrl} non transmise : ${result.error}`);
   }
 }
